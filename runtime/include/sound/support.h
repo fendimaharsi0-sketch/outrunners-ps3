@@ -1,0 +1,178 @@
+/**
+ *    Name:        support.h
+ *    Description: what the decompiled sound program uses besides its own C: its memory, the board's ports,
+ *                 and the sound board's timing model
+ *    Version:     0.1.0
+ *    Created:     13-10-2026
+ *    Modified:    29-10-2026
+ *    Author:      Sebastian Toyos
+ *
+ *    license:BSD-3-Clause
+ *    The program's memory is the board's (s32/machine.h): SOUND_RAM8/16 is the RAM the Z80 shares with the
+ *    V70 (Z80 E000-FFFF), SOUND_ROM8/16 the sound ROM's first 40 KB, and a computed address goes over the
+ *    Z80's bus (z80_read8 and the rest: the banked page, the MultiPCM). port_in and port_out are its I/O
+ *    instructions.
+ *
+ *    The timing model (runtime/src/sound_cpu.c): every basic block of the original starts with
+ *    z80_block(cycles, fetches). There the board runs what is due by the Z80's time (the YM3438 timers) and
+ *    the Z80 takes an interrupt if one is pending and it lets them in; then the block's accesses happen at
+ *    that time, its cycles pass and its opcode fetches count the refresh register up. z80_cycles() adds
+ *    the extra cycles of a condition that takes the longer way. EI that ends a block lets interrupts in
+ *    from the block after the next start, as the Z80 waits one instruction. LD A,R reads the refresh
+ *    register (refresh_read): the program takes it for a random number.
+ */
+#ifndef SOUND_SUPPORT_H
+#define SOUND_SUPPORT_H
+
+#include "s32/machine.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define SOUND_RAM8(address)  (s32_board.shared_ram[(address) & 0x1fff])
+#define SOUND_RAM16(address) (*(uint16_t *)&s32_board.shared_ram[(address) & 0x1fff])
+/* the sound program's chip: its image, or its data from the game's assets (s32_sound_rom_at, sound.c) */
+const uint8_t *s32_sound_rom_at(uint32_t offset);
+
+/* A table of the sound program its C reads by name (the decompiler's registry, src/sound/tables.c): its
+   name, its offset in the chip, and the pointer sound_cpu_attach sets to its data */
+typedef struct
+{
+	const char *name;
+	uint32_t address;
+	const void **data;
+} sound_table;
+
+extern const sound_table sound_tables[];
+extern const size_t sound_table_count;
+
+/* A table read with another width than its elements': 'offset' bytes into it */
+#define TABLE8(table, offset)  (*(const uint8_t *)((const uint8_t *)table##_data + (offset)))
+#define TABLE16(table, offset) (*(const uint16_t *)((const uint8_t *)table##_data + (offset)))
+
+#define SOUND_ROM8(address)  (*s32_sound_rom_at(address))
+#define SOUND_ROM16(address) ((uint16_t)(SOUND_ROM8(address) | SOUND_ROM8((address) + 1) << 8))
+#define SOUND_RAM8S(address)  (*(int8_t *)&SOUND_RAM8(address))
+#define SOUND_RAM16S(address) (*(int16_t *)&SOUND_RAM8(address))
+
+/* Where an address of the shared RAM or the program ROM is: the program's arrays and structures
+   (sound.h) are laid over these bytes, so the state compares byte for byte with the reference */
+#define sound_ram_at(address) ((void *)&s32_board.shared_ram[(address) & 0x1fff])
+#define sound_rom_at(address) ((const void *)s32_sound_rom_at(address))
+
+/* A part of a variable or field read on its own: the variable's first bytes, or bytes further in */
+/* a pointer moved to another place of its 256-byte page: the low byte replaced (the MIDI queue's next
+   byte, a field of the page's sequence player) */
+#define IN_PAGE(pointer, low) ((uint16_t)(((pointer) & 0xFF00u) | (low)))
+
+#define AS8(variable)  (*(uint8_t *)&(variable))
+#define AS16(variable) (*(uint16_t *)&(variable))
+#define AT8(variable, offset)  (*(uint8_t *)((uint8_t *)&(variable) + (offset)))
+#define AT16(variable, offset) (*(uint16_t *)((uint8_t *)&(variable) + (offset)))
+
+uint8_t z80_read8(uint16_t address);
+uint16_t z80_read16(uint16_t address);
+void z80_write8(uint16_t address, uint8_t value);
+void z80_write16(uint16_t address, uint16_t value);
+uint8_t port_in(uint8_t port);
+void port_out(uint8_t port, uint8_t value);
+
+/* LDIR and LDDR: 'count' bytes (0 is 65536) from 'source' to 'destination', upward or downward; every
+   round but the last takes 21 cycles more, and fetches its two opcode bytes again */
+void move_block(uint16_t source, uint16_t destination, uint16_t count, bool upward);
+
+/* A jump through a table to an entry the table does not have: the original would run whatever is there */
+void sound_invalid_jump(uint32_t address);    /* the default of a switch on a jump table's index */
+
+/* The Z80's timing state (sound_cpu.c). 'gate' is the first Z80 cycle at which a block must look at the
+   board (a YM3438 timer runs out, or an interrupt may be taken): blocks before it only count their cycles,
+   inline, which is exactly what the full z80_block did for them (the board's time floor(cycles * 5 / 2)
+   reaches a deadline D at cycle ceil(D * 2 / 5)) */
+typedef struct
+{
+	uint64_t clock;         /* where the next block starts, Z80 cycles */
+	uint64_t gate;
+	uint64_t block_start;   /* the clock when the block started */
+	uint32_t refresh;       /* opcode fetches so far */
+	uint32_t block_refresh; /* ... when the block started */
+	bool interrupts;        /* IFF1 */
+	bool after_ei;          /* EI ended the block before */
+	bool line;              /* the board's interrupt line to the Z80 */
+	bool held;              /* in reset */
+	bool running;           /* past the reset code: the main loop runs */
+} s32_z80_state;
+extern s32_z80_state s32_z80;
+void z80_block_board(int cycles, int fetches);
+static inline void z80_block(int cycles, int fetches)
+{
+	if (__builtin_expect(s32_z80.clock >= s32_z80.gate, 0))
+	{
+		z80_block_board(cycles, fetches);
+		return;
+	}
+	s32_z80.after_ei = false;
+	s32_z80.block_start = s32_z80.clock;
+	s32_z80.clock += (uint64_t)cycles;
+	s32_z80.block_refresh = s32_z80.refresh;
+	s32_z80.refresh += (uint32_t)fetches;
+}
+static inline void z80_cycles(int cycles) { s32_z80.clock += (uint64_t)cycles; }
+
+/* The refresh register (seven bits, the eighth as LD R,A left it) after the block's first 'fetches' opcode
+   fetches */
+uint8_t refresh_read(int fetches);
+
+/* IFF2: what LD A,R puts in P/V */
+static inline bool interrupts_enabled(void) { return s32_z80.interrupts; }
+void interrupts_on(void);
+void interrupts_on_after_block(void);
+void interrupts_off(void);
+
+/* 1 when the byte has an even number of bits set: the Z80's P/V after logic */
+static inline uint32_t parity8(uint32_t value)
+{
+	value &= 0xff;
+	value ^= value >> 4;
+	value ^= value >> 2;
+	value ^= value >> 1;
+	return (~value) & 1u;
+}
+
+/* The flags of a + b + carry and a - b - borrow at 8 and 16 bits, where the program keeps them */
+static inline uint32_t z80_carry_add8(uint32_t a, uint32_t b, uint32_t c) { return ((a & 0xff) + (b & 0xff) + c) >> 8 & 1u; }
+static inline uint32_t z80_carry_sub8(uint32_t a, uint32_t b, uint32_t c) { return ((a & 0xff) - (b & 0xff) - c) >> 8 & 1u; }
+static inline uint32_t z80_carry_add16(uint32_t a, uint32_t b, uint32_t c) { return ((a & 0xffff) + (b & 0xffff) + c) >> 16 & 1u; }
+static inline uint32_t z80_carry_sub16(uint32_t a, uint32_t b, uint32_t c) { return ((a & 0xffff) - (b & 0xffff) - c) >> 16 & 1u; }
+static inline uint32_t z80_overflow_add8(uint32_t a, uint32_t b, uint32_t c)
+{
+	const uint32_t result = a + b + c;
+	return ((a ^ result) & (b ^ result)) >> 7 & 1u;
+}
+static inline uint32_t z80_overflow_sub8(uint32_t a, uint32_t b, uint32_t c)
+{
+	const uint32_t result = a - b - c;
+	return ((a ^ b) & (a ^ result)) >> 7 & 1u;
+}
+static inline uint32_t z80_overflow_add16(uint32_t a, uint32_t b, uint32_t c)
+{
+	const uint32_t result = a + b + c;
+	return ((a ^ result) & (b ^ result)) >> 15 & 1u;
+}
+static inline uint32_t z80_overflow_sub16(uint32_t a, uint32_t b, uint32_t c)
+{
+	const uint32_t result = a - b - c;
+	return ((a ^ b) & (a ^ result)) >> 15 & 1u;
+}
+
+/* where the C never goes: past a switch whose every case returns, on an index the original's table does not
+   have, which it never gives (C23's unreachable()) */
+#ifndef unreachable
+#if defined(_MSC_VER)
+#define unreachable() __assume(0)
+#else
+#define unreachable() __builtin_unreachable()
+#endif
+#endif
+
+#endif

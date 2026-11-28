@@ -1,0 +1,1660 @@
+/**
+ *    Name:        assets.c
+ *    Description: loads the game's assets from their files and finds the data an address of the game
+ *                 reaches (game/assets.h)
+ *    Version:     0.1.0
+ *    Created:     27-10-2026
+ *    Modified:    11-11-2026
+ *    Author:      Sebastian Toyos
+ *
+ *    license:BSD-3-Clause
+ *    The program's data is assets/data: layout.json lists its pieces in the order of their addresses (name,
+ *    address, size, format, and the file and section that hold it, or a fill), names.txt the address of
+ *    every name a piece may give for an address. The formats are the extractor's (tools/core/data_formats.py
+ *    and tools/core/formats/typed.py): 'words' (16-bit hex), 'bytes' (hex), 'fill' ('bytes' and 'fill XX N'
+ *    lines) and 'typed TYPE' (a layout line, then values or records in columns; an address may be a name,
+ *    or name+0xNN). The code ('kept' pieces) is no asset: the C replaces it.
+ */
+#include "game/assets.h"
+
+#include "game/support.h"
+#include "assets_internal.h"
+#include "json.h"
+#include "png.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+
+/* A piece of the program's data: its values in the host's order at the width the asset gives each (a 24-bit
+   value and the byte after it one 32-bit word, as the C reads them), and where each one lies (units: for each
+   byte its value's width and its place in it as the V70 holds it, low byte first, UNIT(); 0 for a byte; NULL
+   when the piece is bytes only) */
+typedef struct
+{
+	uint32_t address;
+	uint32_t size;
+	uint8_t *data;
+	uint8_t *units;
+} piece;
+
+#define UNIT(width, place) ((uint8_t)((width) << 4 | (place)))
+#define UNIT_WIDTH(unit) ((unit) >> 4)
+#define UNIT_PLACE(unit) ((unit) & 0xf)
+
+typedef struct
+{
+	char *name;
+	uint32_t address;
+} named_address;
+
+/* a text file of sections, read once: its sections' names and where their lines are */
+typedef struct
+{
+	char *path;
+	char *text;
+	size_t count;
+	char **names;
+	char **bodies;    /* each section's lines, ended with a 0 where the next header starts */
+} section_file;
+
+/* the pieces of a program's data and the names its files may give for addresses: the V70's (assets/data)
+   and the sound program's (assets/sound/data, by their offsets in its chip) */
+typedef struct
+{
+	const char *folder;
+	piece *pieces;
+	size_t count;
+	size_t last;
+	size_t bytes;
+	named_address *names;
+	size_t name_count;
+} data_region;
+
+static data_region program = { .folder = "data" }, sound = { .folder = "sound/data" };
+static data_region *reading = &program;    /* the region whose files are being read (address_of_name) */
+static section_file *files;
+static size_t file_count;
+char assets_problem[ASSETS_PROBLEM_SIZE];
+
+/* ---- files ---- */
+
+char *assets_read_file(const char *path)
+{
+	FILE *input = fopen(path, "rb");
+	long size;
+	char *text;
+
+	if (!input)
+		return NULL;
+	if (fseek(input, 0, SEEK_END) != 0 || (size = ftell(input)) < 0 || fseek(input, 0, SEEK_SET) != 0
+		|| !(text = malloc((size_t)size + 1)))
+	{
+		fclose(input);
+		return NULL;
+	}
+	if (fread(text, 1, (size_t)size, input) != (size_t)size)
+	{
+		free(text);
+		fclose(input);
+		return NULL;
+	}
+	fclose(input);
+	text[size] = 0;
+	return text;
+}
+
+const char *assets_path(const char *folder, const char *path)
+{
+	static char buffer[1024];
+
+	snprintf(buffer, sizeof(buffer), "%s/%s", folder, path);
+	return buffer;
+}
+
+/* A file of sections, from the cache or read now: "======== NAME (ADDRESS, format) ========" starts each */
+static section_file *sections_of(const char *folder, const char *path)
+{
+	section_file *file;
+	char *line;
+	size_t room = 0;
+
+	for (size_t index = 0; index < file_count; index++)
+		if (strcmp(files[index].path, path) == 0)
+			return &files[index];
+	file = realloc(files, (file_count + 1) * sizeof(*files));
+	if (!file)
+		return NULL;
+	files = file;
+	file = &files[file_count];
+	memset(file, 0, sizeof(*file));
+	if (!(file->text = assets_read_file(assets_path(folder, path))) || !(file->path = malloc(strlen(path) + 1)))
+		return NULL;
+	strcpy(file->path, path);
+	file_count++;
+	for (line = file->text; *line;)
+	{
+		char *end = strchr(line, '\n');
+		char *next = end ? end + 1 : line + strlen(line);
+
+		if (strncmp(line, "======== ", 9) == 0)
+		{
+			char *name = line + 9;
+			char *name_end = name;
+
+			while (*name_end && !isspace((unsigned char)*name_end))
+				name_end++;
+			if (file->count == room)
+			{
+				char **grown_names, **grown_bodies;
+
+				room = room ? room * 2 : 32;
+				grown_names = realloc(file->names, room * sizeof(char *));
+				if (grown_names)
+					file->names = grown_names;
+				grown_bodies = realloc(file->bodies, room * sizeof(char *));
+				if (grown_bodies)
+					file->bodies = grown_bodies;
+				if (!grown_names || !grown_bodies)
+					return NULL;
+			}
+			*name_end = 0;
+			file->names[file->count] = name;
+			file->bodies[file->count] = next;
+			file->count++;
+			*line = 0;    /* (the section before ends here) */
+		}
+		line = next;
+	}
+	return file;
+}
+
+static const char *section_body(section_file *file, const char *name)
+{
+	for (size_t index = 0; index < file->count; index++)
+		if (strcmp(file->names[index], name) == 0)
+			return file->bodies[index];
+	return NULL;
+}
+
+/* ---- names ---- */
+
+static int by_name(const void *first, const void *second)
+{
+	return strcmp(((const named_address *)first)->name, ((const named_address *)second)->name);
+}
+
+/* The region's names.txt: NAME ADDRESS lines (hex) */
+static int read_names(const char *folder, data_region *region)
+{
+	char path[256];
+	char *text;
+	char *line;
+	size_t room = 0;
+
+	snprintf(path, sizeof(path), "%s/names.txt", region->folder);
+	if (!(text = assets_read_file(assets_path(folder, path))))
+		return 0;
+	for (line = text; *line;)
+	{
+		char *end = strchr(line, '\n');
+		char name[256];
+		unsigned long address;
+
+		if (end)
+			*end = 0;
+		if (line[0] != '#' && sscanf(line, "%255s %lx", name, &address) == 2)
+		{
+			if (region->name_count == room)
+			{
+				named_address *grown;
+
+				room = room ? room * 2 : 1024;
+				if (!(grown = realloc(region->names, room * sizeof(*grown))))
+					return 0;
+				region->names = grown;
+			}
+			if (!(region->names[region->name_count].name = malloc(strlen(name) + 1)))
+				return 0;
+			strcpy(region->names[region->name_count].name, name);
+			region->names[region->name_count].address = (uint32_t)address;
+			region->name_count++;
+		}
+		line = end ? end + 1 : line + strlen(line);
+	}
+	free(text);
+	qsort(region->names, region->name_count, sizeof(*region->names), by_name);
+	return 1;
+}
+
+/* The address 'token' stands for (name, name+0xNN) in the names of the region being read, or -1 */
+static int64_t address_of_name(const char *token)
+{
+	char name[256];
+	const char *plus = strchr(token, '+');
+	size_t length = plus ? (size_t)(plus - token) : strlen(token);
+	named_address key;
+	const named_address *found;
+
+	if (length >= sizeof(name))
+		return -1;
+	memcpy(name, token, length);
+	name[length] = 0;
+	key.name = name;
+	found = bsearch(&key, reading->names, reading->name_count, sizeof(*reading->names), by_name);
+	if (!found)
+		return -1;
+	return (int64_t)found->address + (plus ? strtoll(plus + 1, NULL, 16) : 0);
+}
+
+/* ---- the formats ---- */
+
+/* The next token of the line at *at (up to a comment or the line's end) into 'token': false at the end. A
+   quoted string is one token, with its quotes, whatever it holds */
+static int next_token(const char **at, char *token, size_t size)
+{
+	const char *start = *at;
+	size_t length;
+
+	while (*start == ' ' || *start == '\t' || *start == '\r')
+		start++;
+	/* ('#' starts the comment, unless a hex digit follows it: a colour, #RRGGBB) */
+	if (*start == 0 || *start == '\n' || (*start == '#' && !isxdigit((unsigned char)start[1])))
+	{
+		*at = start;
+		return 0;
+	}
+	if (*start == '"')
+	{
+		for (length = 1; start[length] && start[length] != '\n' && start[length] != '"'; length++)
+			if (start[length] == '\\' && start[length + 1] && start[length + 1] != '\n')
+				length++;
+		if (start[length] == '"')
+			length++;
+	}
+	else
+		for (length = 0; start[length] && !isspace((unsigned char)start[length]); length++)
+			;
+	if (length >= size)
+		length = size - 1;
+	memcpy(token, start, length);
+	token[length] = 0;
+	*at = start + length;
+	while (**at && !isspace((unsigned char)**at))
+		(*at)++;
+	return 1;
+}
+
+static const char *next_line(const char *at)
+{
+	const char *end = strchr(at, '\n');
+
+	return end ? end + 1 : at + strlen(at);
+}
+
+typedef struct
+{
+	uint8_t *out;
+	uint32_t size;
+	uint32_t at;
+	const char *piece;
+	uint8_t *units;    /* the piece's (piece's units), made at its first value wider than a byte */
+} writer;
+
+/* A value of 'bytes' as the V70 holds it, the low byte first (the piece goes to the host's order once it is
+   whole: host_order) */
+static int put(writer *into, uint64_t value, int bytes)
+{
+	if (into->at + (uint32_t)bytes > into->size)
+	{
+		snprintf(assets_problem, sizeof(assets_problem), "the asset %s holds more than its %u bytes", into->piece, into->size);
+		return 0;
+	}
+	if (bytes > 1 && !into->units && !(into->units = calloc((size_t)into->size + 1u, 1)))
+	{
+		snprintf(assets_problem, sizeof(assets_problem), "no memory for the asset %s", into->piece);
+		return 0;
+	}
+	for (int index = 0; index < bytes; index++)
+	{
+		if (bytes > 1)
+			into->units[into->at] = UNIT(bytes, index);
+		into->out[into->at++] = (uint8_t)(value >> (8 * index));
+	}
+	return 1;
+}
+
+/* A piece once its values are in: a 24-bit value and the byte after it are one 32-bit word, as the C reads
+   them (dj_messages, radio_songs: an address and a byte); on a big-endian processor each value's bytes go the
+   other way round, as the C reads them there */
+static void host_order(piece *into)
+{
+	if (!into->units)
+		return;
+	for (uint32_t at = 0; at + 3 < into->size; at++)
+		if (into->units[at] == UNIT(3, 0) && into->units[at + 3] == 0)
+			for (int index = 0; index < 4; index++)
+				into->units[at + index] = UNIT(4, index);
+#if S32_HOST_BIG_ENDIAN
+	for (uint32_t at = 0; at < into->size; at++)
+	{
+		const int width = UNIT_WIDTH(into->units[at]);
+		if (width < 2 || UNIT_PLACE(into->units[at]) != 0 || at + (uint32_t)width > into->size)
+			continue;
+		for (int low = 0, high = width - 1; low < high; low++, high--)
+		{
+			const uint8_t byte = into->data[at + low];
+			into->data[at + low] = into->data[at + high];
+			into->data[at + high] = byte;
+		}
+	}
+#endif
+}
+
+static int hex_values(writer *into, const char *body, int bytes, int keyword)
+{
+	char token[64];
+
+	for (const char *line = body; *line; line = next_line(line))
+	{
+		const char *at = line;
+
+		if (keyword)
+		{
+			if (!next_token(&at, token, sizeof(token)))
+				continue;
+			if (strcmp(token, "fill") == 0)
+			{
+				char value[8], count[16];
+
+				if (!next_token(&at, value, sizeof(value)) || !next_token(&at, count, sizeof(count)))
+					return 0;
+				for (long index = strtol(count, NULL, 10); index > 0; index--)
+					if (!put(into, strtoul(value, NULL, 16), 1))
+						return 0;
+				continue;
+			}
+			if (strcmp(token, "bytes") != 0)
+			{
+				snprintf(assets_problem, sizeof(assets_problem), "the asset %s has a line this format does not take", into->piece);
+				return 0;
+			}
+		}
+		while (next_token(&at, token, sizeof(token)))
+			if (!put(into, strtoul(token, NULL, 16), bytes))
+				return 0;
+	}
+	return 1;
+}
+
+/* A quoted string (typed.py string_text: \" \\ and \xNN escapes) and the 0 that closes it */
+static int text_value(writer *into, const char *token)
+{
+	const size_t length = strlen(token);
+
+	if (length < 2 || token[0] != '"' || token[length - 1] != '"')
+	{
+		snprintf(assets_problem, sizeof(assets_problem), "the asset %s has a text without its quotes: %s", into->piece, token);
+		return 0;
+	}
+	for (size_t at = 1; at < length - 1;)
+	{
+		unsigned long byte = (unsigned char)token[at];
+
+		if (token[at] == '\\' && token[at + 1] == 'x')
+		{
+			char digits[3] = { token[at + 2], token[at + 3], 0 };
+
+			byte = strtoul(digits, NULL, 16);
+			at += 4;
+		}
+		else if (token[at] == '\\')
+		{
+			byte = (unsigned char)token[at + 1];
+			at += 2;
+		}
+		else
+			at++;
+		if (!put(into, byte, 1))
+			return 0;
+	}
+	return put(into, 0, 1);
+}
+
+/* A 16-bit colour from #RRGGBB (a '+' after it: bit 15), five bits a component (typed.py color_value): as
+   the palette RAM holds it, or in the palette window's alternate format (the low bit of blue, green and red
+   in bits 14-12, the rest 4:4:4) */
+static int color_value(writer *into, const char *token, int alternate)
+{
+	unsigned red, green, blue, value;
+	char parts[3][3] = { { token[1], token[2], 0 }, { token[3], token[4], 0 }, { token[5], token[6], 0 } };
+
+	if (token[0] != '#' || strlen(token) < 7 || (strlen(token) > 7 && strcmp(token + 7, "+") != 0))
+	{
+		snprintf(assets_problem, sizeof(assets_problem), "the asset %s has %s where a colour goes", into->piece, token);
+		return 0;
+	}
+	red = (unsigned)strtoul(parts[0], NULL, 16) >> 3;
+	green = (unsigned)strtoul(parts[1], NULL, 16) >> 3;
+	blue = (unsigned)strtoul(parts[2], NULL, 16) >> 3;
+	if (alternate)
+		value = (red & 1u) << 12 | (green & 1u) << 13 | (blue & 1u) << 14 | (red >> 1) | (green >> 1) << 4 | (blue >> 1) << 8;
+	else
+		value = red | green << 5 | blue << 10;
+	if (token[7] == '+')
+		value |= 0x8000u;
+	return put(into, value, 2);
+}
+
+/* A value of a typed piece as the bytes of its type: a number (0x.. or decimal, with a sign), a name, a
+   quoted string (text) or a colour */
+static int typed_value(writer *into, const char *token, const char *type)
+{
+	const int bytes = strstr(type, "32") ? 4 : strstr(type, "24") ? 3 : strstr(type, "16") ? 2 : 1;
+	const int is_signed = type[0] == 's';
+	int64_t value;
+
+	if (strcmp(type, "text") == 0)
+		return text_value(into, token);
+	if (strncmp(type, "rgb555", 6) == 0)
+		return color_value(into, token, strcmp(type, "rgb555alt") == 0);
+	if (isdigit((unsigned char)token[0]) || token[0] == '-' || token[0] == '+')
+		value = strtoll(token, NULL, 0);
+	else if ((value = address_of_name(token)) < 0)
+	{
+		snprintf(assets_problem, sizeof(assets_problem), "the asset %s names %s, which the game does not know", into->piece, token);
+		return 0;
+	}
+	if (is_signed ? (value < -((int64_t)1 << (bytes * 8 - 1)) || value >= ((int64_t)1 << (bytes * 8 - 1)))
+		: (value < -((int64_t)1 << (bytes * 8 - 1)) || value >= ((int64_t)1 << (bytes * 8))))
+	{
+		snprintf(assets_problem, sizeof(assets_problem), "the asset %s has a value too large for its type: %s", into->piece, token);
+		return 0;
+	}
+	if (type[0] == 'b')
+	{
+		/* (b16: a value in a stream the code reads a byte at a time: each byte a value of its own, the low
+		   one first on any processor) */
+		for (int index = 0; index < bytes; index++)
+			if (!put(into, (uint64_t)value >> (8 * index) & 0xffu, 1))
+				return 0;
+		return 1;
+	}
+	return put(into, (uint64_t)value, bytes);
+}
+
+#define MAX_COLUMNS 256
+#define MAX_KINDS 64
+#define FIXED_BYTES 4
+
+/* A column of a layout or record line (typed.py Column): its type, the bit it is split at (HIGH:LOW), and
+   the fixed value the record always holds there, which the rows do not write */
+typedef struct
+{
+	char type[16];
+	int split;           /* -1: not split */
+	int fixed;           /* whether it is fixed */
+	uint8_t value[FIXED_BYTES];
+} typed_column;
+
+typedef struct
+{
+	char keyword[64];    /* a record kind's ("" for the layout's records) */
+	uint32_t size;       /* 0: as long as its columns */
+	int count;           /* -1: values of one type, columns[0] */
+	typed_column columns[MAX_COLUMNS];
+} typed_shape;
+
+static int type_bytes(const char *type)
+{
+	if (strncmp(type, "rgb555", 6) == 0)
+		return 2;
+	return strstr(type, "32") ? 4 : strstr(type, "24") ? 3 : strstr(type, "16") ? 2 : 1;
+}
+
+/* A column's text (name:type, name:type:N, either with =VALUE) into 'column' */
+static int read_column(writer *into, char *text, typed_column *column)
+{
+	char *equals = strchr(text, '=');
+	char *colon = strchr(text, ':');
+	char *second;
+
+	column->split = -1;
+	column->fixed = 0;
+	if (equals)
+		*equals = 0;
+	if (!colon)
+		return 0;
+	second = strchr(colon + 1, ':');
+	if (second)
+	{
+		*second = 0;
+		column->split = atoi(second + 1);
+	}
+	if (strlen(colon + 1) >= sizeof(column->type))
+		return 0;
+	strcpy(column->type, colon + 1);
+	if (equals)
+	{
+		/* (the fixed value: the bytes typed_value writes, kept aside) */
+		writer aside = { column->value, FIXED_BYTES, 0u, into->piece, NULL };
+		int read;
+
+		read = strcmp(column->type, "text") != 0 && typed_value(&aside, equals + 1, column->type);
+		free(aside.units);    /* (where its bytes lie is the record's, when they go into it) */
+		if (!read)
+			return 0;
+		column->fixed = 1;
+	}
+	return 1;
+}
+
+static int read_shape(writer *into, const char **at, typed_shape *shape)
+{
+	char token[256];
+
+	if (!next_token(at, token, sizeof(token)))
+		return 0;
+	shape->size = (uint32_t)strtoul(token, NULL, 0);
+	for (shape->count = 0; shape->count < MAX_COLUMNS && next_token(at, token, sizeof(token)); shape->count++)
+		if (!read_column(into, token, &shape->columns[shape->count]))
+			return 0;
+	return shape->count > 0;
+}
+
+/* A column's value from its token: HIGH:LOW when it is split */
+static int column_value(writer *into, const char *token, const typed_column *column)
+{
+	if (column->split >= 0)
+	{
+		char number[32];
+		const char *colon = strchr(token, ':');
+
+		if (!colon)
+		{
+			snprintf(assets_problem, sizeof(assets_problem), "the asset %s has %s where HIGH:LOW goes", into->piece, token);
+			return 0;
+		}
+		snprintf(number, sizeof(number), "%llu", (unsigned long long)((strtoull(token, NULL, 16) << column->split)
+			| strtoull(colon + 1, NULL, 16)));
+		return typed_value(into, number, column->type);
+	}
+	return typed_value(into, token, column->type);
+}
+
+/* A record of 'shape' from the rest of the line at 'at' (its values, the fixed columns left out) */
+static int typed_record(writer *into, const char **at, const typed_shape *shape, const char *first)
+{
+	char token[4096];
+	const uint32_t start = into->at;
+	int column = 0;
+	int have = first != NULL;
+
+	if (have)
+		strcpy(token, first);
+	for (; column < shape->count; column++)
+	{
+		const typed_column *current = &shape->columns[column];
+
+		if (current->fixed)
+		{
+			/* (its bytes as typed_value wrote them, the low one first: one value of the column's width) */
+			const int width = type_bytes(current->type);
+			uint64_t value = 0;
+
+			if (current->type[0] == 'b')
+			{
+				/* (b16: each byte a value of its own) */
+				for (int index = 0; index < width; index++)
+					if (!put(into, current->value[index], 1))
+						return 0;
+				continue;
+			}
+			for (int index = 0; index < width; index++)
+				value |= (uint64_t)current->value[index] << (8 * index);
+			if (!put(into, value, width))
+				return 0;
+			continue;
+		}
+		if (!have && !next_token(at, token, sizeof(token)))
+			break;
+		have = 0;
+		if (!column_value(into, token, current))
+			return 0;
+	}
+	if (column != shape->count || next_token(at, token, sizeof(token)) || (shape->size && into->at - start != shape->size))
+	{
+		snprintf(assets_problem, sizeof(assets_problem), "the asset %s has a record that is not as its layout says", into->piece);
+		return 0;
+	}
+	return 1;
+}
+
+static int typed_values(writer *into, const char *body)
+{
+	static typed_shape current, kinds[MAX_KINDS];
+	char token[4096];
+	int kind_count = 0;
+	int have_layout = 0;
+
+	for (const char *line = body; *line; line = next_line(line))
+	{
+		const char *at = line;
+		int kind;
+
+		if (!next_token(&at, token, sizeof(token)))
+			continue;
+		if (strcmp(token, "layout") == 0 || strcmp(token, "record") == 0)
+		{
+			const int record = token[0] == 'r';
+			char name[64];
+			const char *after;
+
+			if (!next_token(&at, name, sizeof(name)))
+				return 0;
+			after = at;
+			if (!record && !next_token(&after, token, sizeof(token)))
+			{
+				/* values of one type */
+				current.count = -1;
+				current.columns[0].split = -1;
+				current.columns[0].fixed = 0;
+				if (strlen(name) >= sizeof(current.columns[0].type))
+					return 0;
+				strcpy(current.columns[0].type, name);
+				have_layout = 1;
+				continue;
+			}
+			if (record && kind_count == MAX_KINDS)
+				return 0;
+			if (!read_shape(into, &at, record ? &kinds[kind_count] : &current))
+			{
+				if (!assets_problem[0])
+					snprintf(assets_problem, sizeof(assets_problem), "the asset %s has a layout this game does not read", into->piece);
+				return 0;
+			}
+			if (record)
+				strcpy(kinds[kind_count++].keyword, name);
+			else
+				have_layout = 1;
+			continue;
+		}
+		if (strcmp(token, "bytes") == 0)
+		{
+			while (next_token(&at, token, sizeof(token)))
+				if (!put(into, strtoul(token, NULL, 16), 1))
+					return 0;
+			continue;
+		}
+		for (kind = 0; kind < kind_count && strcmp(kinds[kind].keyword, token) != 0; kind++)
+			;
+		if (kind < kind_count)
+		{
+			if (!typed_record(into, &at, &kinds[kind], NULL))
+				return 0;
+			continue;
+		}
+		if (!have_layout)
+		{
+			snprintf(assets_problem, sizeof(assets_problem), "the asset %s has values before its layout", into->piece);
+			return 0;
+		}
+		if (token[0] == '[' && !next_token(&at, token, sizeof(token)))
+			continue;    /* (the number of the line's first element) */
+		if (current.count < 0)
+		{
+			do
+				if (!typed_value(into, token, current.columns[0].type))
+					return 0;
+			while (next_token(&at, token, sizeof(token)));
+			continue;
+		}
+		if (!typed_record(into, &at, &current, token))
+			return 0;
+	}
+	return 1;
+}
+
+/* ---- the pieces ---- */
+
+/* Whether a piece of this format is code (the C replaces it: the extractor keeps it for the ROM set's
+   sake, and the game has no use for it) */
+static int is_code(const char *format)
+{
+	const size_t length = strlen(format);
+
+	return strcmp(format, "kept") == 0 || (length > 5 && strcmp(format + length - 5, "_code") == 0);
+}
+
+/* A font in a PNG (tools/formats/program_fonts.py): 8x8 characters, 16 a row, a pixel's index its pen;
+   'bits' 4 (a character 32 bytes, 4 a row, the left pixel in the high nibble) or 1 (8 bytes, a bit a pixel,
+   the left one in bit 7) */
+static int read_font(const char *path, int bits, piece *into)
+{
+	png_image image;
+	const uint32_t bytes_per_character = bits == 4 ? 32u : 8u;
+	const uint32_t characters = into->size / bytes_per_character;
+	const char *wrong = png_read(path, &image);
+
+	if (wrong)
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s %s", path, wrong);
+		return 0;
+	}
+	if (image.width != 128 || image.height != (characters + 15) / 16 * 8 || characters * bytes_per_character != into->size)
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s is not as large as its font", path);
+		png_free(&image);
+		return 0;
+	}
+	memset(into->data, 0, into->size);
+	for (uint32_t character = 0; character < characters; character++)
+		for (uint32_t y = 0; y < 8; y++)
+			for (uint32_t x = 0; x < 8; x++)
+			{
+				const uint8_t pen = image.pixels[(character / 16 * 8 + y) * image.width + character % 16 * 8 + x];
+
+				if (bits == 4)
+					into->data[character * 32 + y * 4 + x / 2] |= (uint8_t)((pen & 0x0f) << ((x & 1) ? 0 : 4));
+				else
+					into->data[character * 8 + y] |= (uint8_t)((pen & 1) << (7 - x));
+			}
+	png_free(&image);
+	return 1;
+}
+
+/* A piece in a file of its own: a sequence of the sound program as a MIDI file (assets_midi.c), an
+   effect's with its header's flags byte first; a font as a PNG */
+static int read_binary(const char *folder, const data_region *region, const char *file, const char *format,
+	const char *name, piece *into)
+{
+	char path[512];
+	FILE *input;
+	long size;
+	uint8_t *blob;
+	size_t length = 0;
+	int flags, read;
+	const int effect = strcmp(format, "sound_effect") == 0;
+
+	if (strcmp(format, "program_text_font") == 0 || strcmp(format, "program_one_bit_font") == 0)
+	{
+		snprintf(path, sizeof(path), "%s/%s", region->folder, file);
+		return read_font(assets_path(folder, path), format[8] == 't' ? 4 : 1, into);
+	}
+	if (strcmp(format, "sound_sequence") != 0 && !effect)
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "the asset %s is in a format the game does not read (%s)", name, format);
+		return 0;
+	}
+	snprintf(path, sizeof(path), "%s/%s", region->folder, file);
+	if (!(input = fopen(assets_path(folder, path), "rb")) || fseek(input, 0, SEEK_END) != 0 || (size = ftell(input)) < 0
+		|| fseek(input, 0, SEEK_SET) != 0 || !(blob = malloc((size_t)size + 1)) || fread(blob, 1, (size_t)size, input) != (size_t)size)
+	{
+		if (input)
+			fclose(input);
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s cannot be read", assets_path(folder, path));
+		return 0;
+	}
+	fclose(input);
+	read = assets_midi_sequence(blob, (size_t)size, into->data + effect, into->size - (uint32_t)effect, &length, &flags);
+	free(blob);
+	if (!read || (effect && flags < 0))
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s is no sequence the sound program plays", path);
+		return 0;
+	}
+	if (effect)
+		into->data[0] = (uint8_t)flags;
+	if (length + (size_t)effect != into->size)
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "the sequence %s is %u bytes, not %u", name,
+			(unsigned)(length + (size_t)effect), into->size);
+		return 0;
+	}
+	return 1;
+}
+
+static int read_piece(const char *folder, const data_region *region, const json_value *entry, piece *into)
+{
+	const char *name = json_text(entry, "name");
+	const char *format = json_text(entry, "format");
+	const char *file = json_text(entry, "file");
+	const char *fill = json_text(entry, "fill");
+	const char *section = json_text(entry, "section");
+	const json_value *size = json_member(entry, "size");
+	section_file *sections;
+	const char *body;
+	char path[512];
+	writer output;
+	int read;
+
+	into->address = (uint32_t)strtoul(json_text(entry, "address"), NULL, 16);
+	into->size = size ? (uint32_t)size->number : 0u;
+	/* a byte more than the piece holds: a pointer just past its end (a list walked to its end) is still this
+	   piece's, which program_data_address takes back to the address after it */
+	if (!(into->data = malloc((size_t)into->size + 1u)))
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "no memory for the asset %s", name);
+		return 0;
+	}
+	if (fill)
+	{
+		memset(into->data, (int)strtoul(fill, NULL, 16), into->size);
+		return 1;
+	}
+	if (!file || !format)
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "the layout of the assets has no file for %s", name);
+		return 0;
+	}
+	if (!section)
+		return read_binary(folder, region, file, format, name, into);
+	snprintf(path, sizeof(path), "%s/%s", region->folder, file);
+	if (!(sections = sections_of(folder, path)))
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s cannot be read", assets_path(folder, path));
+		return 0;
+	}
+	if (!(body = section_body(sections, section)))
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s has no section %s", file, section);
+		return 0;
+	}
+	output = (writer){ into->data, into->size, 0u, name, NULL };
+	if (strcmp(format, "words") == 0)
+		read = hex_values(&output, body, 2, 0);
+	else if (strcmp(format, "bytes") == 0)
+		read = hex_values(&output, body, 1, 0);
+	else if (strcmp(format, "fill") == 0)
+		read = hex_values(&output, body, 1, 1);
+	else
+		read = typed_values(&output, body);    /* (every other text format is the typed one) */
+	into->units = output.units;
+	if (read)
+		host_order(into);
+	if (!read)
+	{
+		if (!assets_problem[0])
+			snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "the asset %s cannot be read", name);
+		return 0;
+	}
+	if (output.at != into->size)
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "the asset %s holds %u bytes, not %u", name, output.at, into->size);
+		return 0;
+	}
+	return 1;
+}
+
+/* ---- the Shape B program-data binary ---- */
+
+/* Defined below (the text path, read_region); the binary path falls back
+   to it, so it needs the declaration here. */
+static int read_region(const char *folder, data_region *region);
+
+/* The program region's own constants for its binary (data/program.bin +
+   data/names.bin), as the extractor writes them (program_extract.h) - the
+   port's header is not read here. */
+#define PROGRAM_BIN_NAME_SIZE 64u
+#define PROGRAM_BIN_PIECE_COUNT_MOST 4096u
+#define PROGRAM_BIN_NAME_COUNT_MOST 8192u
+#define PROGRAM_BIN_REGION_SIZE 0x200000u
+#define PROGRAM_BIN_NO_UNITS 0xFFFFFFFFu
+
+/* 1 when the program's data came from the Shape B binary (data/program.bin
+   + data/names.bin), 0 when it came from the text files (data/layout.json +
+   data/names.txt + the per-piece text); set by read_program, for the port
+   to log which path it took */
+int assets_program_binary;
+
+/* A little-endian uint32 at 'at' (assets_media.c has its own copies: these
+   are this file's, the binary reader below needs them). */
+static uint32_t le32(const uint8_t *at)
+{
+	return (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24;
+}
+
+/* A whole binary file into memory (the caller frees it), or NULL. */
+static uint8_t *read_binary_file(const char *path, size_t *size)
+{
+	FILE *input = fopen(path, "rb");
+	uint8_t *data = NULL;
+	long length;
+
+	if (!input)
+		return NULL;
+	if (fseek(input, 0, SEEK_END) == 0 && (length = ftell(input)) >= 0 && fseek(input, 0, SEEK_SET) == 0
+		&& (data = malloc((size_t)length + 1)) != NULL && fread(data, 1, (size_t)length, input) != (size_t)length)
+	{
+		free(data);
+		data = NULL;
+	}
+	fclose(input);
+	if (data)
+		*size = (size_t)length;
+	return data;
+}
+
+/* The region's names from its names.bin, built into locals (*names_out,
+   *count_out) and sorted by name, as read_names leaves them: 1 on success,
+   0 when the file is missing or corrupt. Nothing of the region is touched,
+   so a failure leaves the text path a clean region to read. */
+static int read_names_binary(const char *folder, const data_region *region,
+	named_address **names_out, size_t *count_out)
+{
+	char path[256];
+	uint8_t *bin = NULL;
+	size_t bin_size = 0, count, index;
+	named_address *names = NULL;
+
+	snprintf(path, sizeof(path), "%s/names.bin", region->folder);
+	bin = read_binary_file(assets_path(folder, path), &bin_size);
+	if (!bin || bin_size < 4)
+	{
+		free(bin);
+		return 0;
+	}
+	count = le32(bin);
+	if (count == 0 || count > PROGRAM_BIN_NAME_COUNT_MOST
+		|| bin_size != 4 + count * (PROGRAM_BIN_NAME_SIZE + 4))
+	{
+		free(bin);
+		return 0;
+	}
+	names = calloc(count ? count : 1, sizeof(*names));
+	if (!names)
+	{
+		free(bin);
+		return 0;
+	}
+	for (index = 0; index < count; index++)
+	{
+		const uint8_t *at = bin + 4 + index * (PROGRAM_BIN_NAME_SIZE + 4);
+		size_t length;
+
+		if (!memchr(at, 0, PROGRAM_BIN_NAME_SIZE) || (length = strlen((const char *)at)) == 0)
+			goto fail;
+		if (!(names[index].name = malloc(length + 1)))
+			goto fail;
+		strcpy(names[index].name, (const char *)at);
+		names[index].address = le32(at + PROGRAM_BIN_NAME_SIZE);
+		if (names[index].address > 0xFFFFFFu)
+			goto fail;
+	}
+	free(bin);
+	qsort(names, count, sizeof(*names), by_name);
+	*names_out = names;
+	*count_out = count;
+	return 1;
+fail:
+	for (index = 0; index < count; index++)
+		free(names[index].name);
+	free(names);
+	free(bin);
+	return 0;
+}
+
+/* The program region's pieces from its program.bin, with its names from
+   names.bin: 1 on success, 0 when either file is missing or corrupt. The
+   file is validated whole before any global is written (the tilesets'
+   binary path's rule), so a failure leaves the text path a clean region
+   to read: the pieces are built into locals and committed only at the
+   end, each one laid out in the host's order (host_order, as the text
+   path lays it out) from its raw bytes + its units. */
+static void free_names(named_address *names, size_t count)
+{
+	size_t index;
+
+	if (!names)
+		return;
+	for (index = 0; index < count; index++)
+		free(names[index].name);
+	free(names);
+}
+
+static int read_program_binary(const char *folder, data_region *region)
+{
+	uint8_t *bin = NULL;
+	size_t bin_size = 0, head, at, index;
+	uint32_t count, total, units_size = 0;
+	named_address *names = NULL;
+	size_t name_count = 0;
+	piece *pieces = NULL;
+	size_t bytes = 0;
+	char path[256];
+
+	if (!read_names_binary(folder, region, &names, &name_count))
+		return 0;
+	snprintf(path, sizeof(path), "%s/program.bin", region->folder);
+	bin = read_binary_file(assets_path(folder, path), &bin_size);
+	if (!bin || bin_size < 8)
+	{
+		free(bin);
+		free_names(names, name_count);
+		return 0;
+	}
+	count = le32(bin);
+	total = le32(bin + 4);
+	if (count == 0 || count > PROGRAM_BIN_PIECE_COUNT_MOST || total == 0 || total > PROGRAM_BIN_REGION_SIZE
+		|| bin_size < 8 + (size_t)count * (PROGRAM_BIN_NAME_SIZE + 12))
+	{
+		free(bin);
+		free_names(names, name_count);
+		return 0;
+	}
+	head = 8 + (size_t)count * (PROGRAM_BIN_NAME_SIZE + 12);
+	/* the manifest: every piece in address order, non-overlapping, inside
+	   the region, its name NUL-terminated in its 64 bytes, its units
+	   offset either none or the running offset in the units blob. */
+	{
+		uint32_t prev_end = 0;
+
+		for (index = 0; index < count; index++)
+		{
+			const uint8_t *entry = bin + 8 + index * (PROGRAM_BIN_NAME_SIZE + 12);
+			const uint32_t address = le32(entry + PROGRAM_BIN_NAME_SIZE);
+			const uint32_t size = le32(entry + PROGRAM_BIN_NAME_SIZE + 4);
+			const uint32_t units_off = le32(entry + PROGRAM_BIN_NAME_SIZE + 8);
+
+			if (!memchr(entry, 0, PROGRAM_BIN_NAME_SIZE) || strlen((const char *)entry) == 0
+				|| size == 0 || address < prev_end || address + size > PROGRAM_BIN_REGION_SIZE
+				|| address + size < address
+				|| (units_off != PROGRAM_BIN_NO_UNITS && units_off != units_size))
+			{
+				free(bin);
+				free_names(names, name_count);
+				return 0;
+			}
+			prev_end = address + size;
+			bytes += size;
+			if (units_off != PROGRAM_BIN_NO_UNITS)
+				units_size += size;
+		}
+	}
+	if (bytes != total || bin_size != head + (size_t)total + units_size)
+	{
+		free(bin);
+		free_names(names, name_count);
+		return 0;
+	}
+	pieces = calloc(count ? count : 1, sizeof(*pieces));
+	if (!pieces)
+	{
+		free(bin);
+		free_names(names, name_count);
+		return 0;
+	}
+	at = head;
+	for (index = 0; index < count; index++)
+	{
+		const uint8_t *entry = bin + 8 + index * (PROGRAM_BIN_NAME_SIZE + 12);
+		const uint32_t size = le32(entry + PROGRAM_BIN_NAME_SIZE + 4);
+		const uint32_t units_off = le32(entry + PROGRAM_BIN_NAME_SIZE + 8);
+		piece *into = &pieces[index];
+
+		into->address = le32(entry + PROGRAM_BIN_NAME_SIZE);
+		into->size = size;
+		/* a byte more than the piece holds, as read_piece gives it: a
+		   pointer just past its end is still this piece's */
+		if (!(into->data = malloc((size_t)size + 1u)))
+			goto fail;
+		memcpy(into->data, bin + at, size);
+		at += size;
+		if (units_off != PROGRAM_BIN_NO_UNITS)
+		{
+			if (!(into->units = malloc((size_t)size + 1u)))
+				goto fail;
+			memcpy(into->units, bin + head + (size_t)total + units_off, size);
+			into->units[size] = 0;
+		}
+		host_order(into);
+	}
+	free(bin);
+	/* commit: the names + the pieces, whole. */
+	region->names = names;
+	region->name_count = name_count;
+	region->pieces = pieces;
+	region->count = count;
+	region->bytes = bytes;
+	return 1;
+fail:
+	for (index = 0; index < count; index++)
+	{
+		free(pieces[index].data);
+		free(pieces[index].units);
+	}
+	free(pieces);
+	free(bin);
+	free_names(names, name_count);
+	return 0;
+}
+
+/* The program's data from its Shape B binary when it is there
+   (data/program.bin + data/names.bin), else from its text files
+   (data/layout.json + data/names.txt + the per-piece text).
+   assets_program_binary says which path was taken. */
+static int read_program(const char *folder)
+{
+	assets_program_binary = 0;
+	if (read_program_binary(folder, &program))
+	{
+		assets_program_binary = 1;
+		return 1;
+	}
+	return read_region(folder, &program);
+}
+
+/* ---- the Shape B sound-data binary ---- */
+
+/* The sound region's own constants for its binary (sound/data/sound.bin +
+   sound/data/names.bin), as the extractor writes them (sound_extract.h) -
+   the port's header is not read here. */
+#define SOUND_BIN_NAME_SIZE 64u
+#define SOUND_BIN_PIECE_COUNT_MOST 4096u
+#define SOUND_BIN_NAME_COUNT_MOST 8192u
+#define SOUND_BIN_REGION_SIZE 0x80000u
+#define SOUND_BIN_NO_UNITS 0xFFFFFFFFu
+
+/* 1 when the sound program's data came from the Shape B binary
+   (sound/data/sound.bin + sound/data/names.bin), 0 when it came from the
+   text files (sound/data/layout.json + sound/data/names.txt + the
+   per-piece text and MIDI files); set by read_sound, for the port to log
+   which path it took */
+int assets_sound_binary;
+
+/* The region's names from its names.bin, built into locals (*names_out,
+   *count_out) and sorted by name, as read_names leaves them: 1 on success,
+   0 when the file is missing or corrupt. Nothing of the region is touched,
+   so a failure leaves the text path a clean region to read. */
+static int read_sound_names_binary(const char *folder, const data_region *region,
+	named_address **names_out, size_t *count_out)
+{
+	char path[256];
+	uint8_t *bin = NULL;
+	size_t bin_size = 0, count, index;
+	named_address *names = NULL;
+
+	snprintf(path, sizeof(path), "%s/names.bin", region->folder);
+	bin = read_binary_file(assets_path(folder, path), &bin_size);
+	if (!bin || bin_size < 4)
+	{
+		free(bin);
+		return 0;
+	}
+	count = le32(bin);
+	if (count == 0 || count > SOUND_BIN_NAME_COUNT_MOST
+		|| bin_size != 4 + count * (SOUND_BIN_NAME_SIZE + 4))
+	{
+		free(bin);
+		return 0;
+	}
+	names = calloc(count ? count : 1, sizeof(*names));
+	if (!names)
+	{
+		free(bin);
+		return 0;
+	}
+	for (index = 0; index < count; index++)
+	{
+		const uint8_t *at = bin + 4 + index * (SOUND_BIN_NAME_SIZE + 4);
+		size_t length;
+
+		if (!memchr(at, 0, SOUND_BIN_NAME_SIZE) || (length = strlen((const char *)at)) == 0)
+			goto fail;
+		if (!(names[index].name = malloc(length + 1)))
+			goto fail;
+		strcpy(names[index].name, (const char *)at);
+		names[index].address = le32(at + SOUND_BIN_NAME_SIZE);
+		if (names[index].address > 0xFFFFFFu)
+			goto fail;
+	}
+	free(bin);
+	qsort(names, count, sizeof(*names), by_name);
+	*names_out = names;
+	*count_out = count;
+	return 1;
+fail:
+	for (index = 0; index < count; index++)
+		free(names[index].name);
+	free(names);
+	free(bin);
+	return 0;
+}
+
+/* The sound region's pieces from its sound.bin, with its names from
+   names.bin: 1 on success, 0 when either file is missing or corrupt. The
+   file is validated whole before any global is written (the program
+   binary path's rule), so a failure leaves the text path a clean region
+   to read: the pieces are built into locals and committed only at the
+   end, each one laid out in the host's order (host_order, as the text
+   path lays it out) from its raw bytes + its units. The MIDI pieces need
+   no units: their raw bytes are the driver's stream (the host MIDI files
+   decode to exactly these bytes), and the text path's read_binary sets
+   no units for them either. */
+static int read_sound_binary(const char *folder, data_region *region)
+{
+	uint8_t *bin = NULL;
+	size_t bin_size = 0, head, at, index;
+	uint32_t count, total, units_size = 0;
+	named_address *names = NULL;
+	size_t name_count = 0;
+	piece *pieces = NULL;
+	size_t bytes = 0;
+	char path[256];
+
+	if (!read_sound_names_binary(folder, region, &names, &name_count))
+		return 0;
+	snprintf(path, sizeof(path), "%s/sound.bin", region->folder);
+	bin = read_binary_file(assets_path(folder, path), &bin_size);
+	if (!bin || bin_size < 8)
+	{
+		free(bin);
+		free_names(names, name_count);
+		return 0;
+	}
+	count = le32(bin);
+	total = le32(bin + 4);
+	if (count == 0 || count > SOUND_BIN_PIECE_COUNT_MOST || total == 0 || total > SOUND_BIN_REGION_SIZE
+		|| bin_size < 8 + (size_t)count * (SOUND_BIN_NAME_SIZE + 12))
+	{
+		free(bin);
+		free_names(names, name_count);
+		return 0;
+	}
+	head = 8 + (size_t)count * (SOUND_BIN_NAME_SIZE + 12);
+	/* the manifest: every piece in address order, non-overlapping, inside
+	   the region, its name NUL-terminated in its 64 bytes, its units
+	   offset either none or the running offset in the units blob. */
+	{
+		uint32_t prev_end = 0;
+
+		for (index = 0; index < count; index++)
+		{
+			const uint8_t *entry = bin + 8 + index * (SOUND_BIN_NAME_SIZE + 12);
+			const uint32_t address = le32(entry + SOUND_BIN_NAME_SIZE);
+			const uint32_t size = le32(entry + SOUND_BIN_NAME_SIZE + 4);
+			const uint32_t units_off = le32(entry + SOUND_BIN_NAME_SIZE + 8);
+
+			if (!memchr(entry, 0, SOUND_BIN_NAME_SIZE) || strlen((const char *)entry) == 0
+				|| size == 0 || address < prev_end || address + size > SOUND_BIN_REGION_SIZE
+				|| address + size < address
+				|| (units_off != SOUND_BIN_NO_UNITS && units_off != units_size))
+			{
+				free(bin);
+				free_names(names, name_count);
+				return 0;
+			}
+			prev_end = address + size;
+			bytes += size;
+			if (units_off != SOUND_BIN_NO_UNITS)
+				units_size += size;
+		}
+	}
+	if (bytes != total || bin_size != head + (size_t)total + units_size)
+	{
+		free(bin);
+		free_names(names, name_count);
+		return 0;
+	}
+	pieces = calloc(count ? count : 1, sizeof(*pieces));
+	if (!pieces)
+	{
+		free(bin);
+		free_names(names, name_count);
+		return 0;
+	}
+	at = head;
+	for (index = 0; index < count; index++)
+	{
+		const uint8_t *entry = bin + 8 + index * (SOUND_BIN_NAME_SIZE + 12);
+		const uint32_t size = le32(entry + SOUND_BIN_NAME_SIZE + 4);
+		const uint32_t units_off = le32(entry + SOUND_BIN_NAME_SIZE + 8);
+		piece *into = &pieces[index];
+
+		into->address = le32(entry + SOUND_BIN_NAME_SIZE);
+		into->size = size;
+		/* a byte more than the piece holds, as read_piece gives it: a
+		   pointer just past its end is still this piece's */
+		if (!(into->data = malloc((size_t)size + 1u)))
+			goto fail;
+		memcpy(into->data, bin + at, size);
+		at += size;
+		if (units_off != SOUND_BIN_NO_UNITS)
+		{
+			if (!(into->units = malloc((size_t)size + 1u)))
+				goto fail;
+			memcpy(into->units, bin + head + (size_t)total + units_off, size);
+			into->units[size] = 0;
+		}
+		host_order(into);
+	}
+	free(bin);
+	/* commit: the names + the pieces, whole. */
+	region->names = names;
+	region->name_count = name_count;
+	region->pieces = pieces;
+	region->count = count;
+	region->bytes = bytes;
+	return 1;
+fail:
+	for (index = 0; index < count; index++)
+	{
+		free(pieces[index].data);
+		free(pieces[index].units);
+	}
+	free(pieces);
+	free(bin);
+	free_names(names, name_count);
+	return 0;
+}
+
+/* The sound program's data from its Shape B binary when it is there
+   (sound/data/sound.bin + sound/data/names.bin), else from its text files
+   (sound/data/layout.json + sound/data/names.txt + the per-piece text
+   and MIDI files). assets_sound_binary says which path was taken. */
+static int read_sound(const char *folder)
+{
+	assets_sound_binary = 0;
+	if (read_sound_binary(folder, &sound))
+	{
+		assets_sound_binary = 1;
+		return 1;
+	}
+	return read_region(folder, &sound);
+}
+
+/* A region's pieces from its layout.json, every one but the code */
+static int read_region(const char *folder, data_region *region)
+{
+	char path[256];
+	char *text;
+	json_value *layout;
+	const json_value *list;
+	char error[128];
+
+	reading = region;
+	if (!read_names(folder, region))
+	{
+		snprintf(path, sizeof(path), "%s/names.txt", region->folder);
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s cannot be read", assets_path(folder, path));
+		return 0;
+	}
+	snprintf(path, sizeof(path), "%s/layout.json", region->folder);
+	if (!(text = assets_read_file(assets_path(folder, path))))
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s cannot be read", assets_path(folder, path));
+		return 0;
+	}
+	layout = json_parse(text, error, sizeof(error));
+	free(text);
+	list = json_member(layout, "pieces");
+	if (!list || list->kind != JSON_ARRAY)
+	{
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "%s cannot be read: %s", path, layout ? "no pieces" : error);
+		json_free(layout);
+		return 0;
+	}
+	if (!(region->pieces = calloc(list->count ? list->count : 1, sizeof(*region->pieces))))
+	{
+		json_free(layout);
+		snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "no memory for the assets");
+		return 0;
+	}
+	for (size_t index = 0; index < list->count; index++)
+	{
+		const char *format = json_text(&list->items[index], "format");
+
+		if (format && is_code(format))
+			continue;
+		if (!read_piece(folder, region, &list->items[index], &region->pieces[region->count]))
+		{
+			json_free(layout);
+			return 0;
+		}
+		region->bytes += region->pieces[region->count].size;
+		region->count++;
+	}
+	json_free(layout);
+	return 1;
+}
+
+static void forget_files(void)
+{
+	for (size_t index = 0; index < file_count; index++)
+	{
+		free(files[index].path);
+		free(files[index].text);
+		free(files[index].names);
+		free(files[index].bodies);
+	}
+	free(files);
+	files = NULL;
+	file_count = 0;
+}
+
+/* The piece of 'region' holding 'address', or NULL */
+static const uint8_t *find(data_region *region, uint32_t address)
+{
+	size_t low = 0, high = region->count;
+	const piece *pieces = region->pieces;
+
+	if (region->last < region->count && address - pieces[region->last].address < pieces[region->last].size)
+		return pieces[region->last].data + (address - pieces[region->last].address);
+	while (low < high)
+	{
+		const size_t middle = (low + high) / 2;
+
+		if (pieces[middle].address <= address)
+			low = middle + 1;
+		else
+			high = middle;
+	}
+	if (low == 0 || address - pieces[low - 1].address >= pieces[low - 1].size)
+		return NULL;
+	region->last = low - 1;
+	return pieces[low - 1].data + (address - pieces[low - 1].address);
+}
+
+/* An address of the program's chips as the pieces are named: the code's chips repeat four times below
+   0x100000 (the first 256 KB), and the first MB shows again from 0xF00000 */
+static uint32_t folded(uint32_t address)
+{
+	address &= 0xffffff;
+	if ((address & 0xf00000) == 0xf00000)
+		address &= 0xfffff;
+	if (address < 0x100000)
+		address &= 0x3ffff;
+	return address;
+}
+
+const uint8_t *data_at(uint32_t address)
+{
+	const uint32_t place = address & 0xffffff;
+	const uint8_t *found;
+
+	if (place >= 0x200000 && (place & 0xf00000) != 0xf00000)
+	{
+		if ((place & 0xf00000) == 0x200000)
+			return ram(address);
+		data_outside(address);
+	}
+	if (!(found = find(&program, folded(place))))
+		data_outside(address);
+	return found;
+}
+
+/* The byte a region's chips hold where 'found' (what find() gave, which leaves the region's last at the piece
+   it found) points: on a big-endian processor a value's bytes lie the other way round in its piece */
+static const uint8_t *chip_byte(const data_region *region, const uint8_t *found)
+{
+#if S32_HOST_BIG_ENDIAN
+	const piece *holder = region->last < region->count ? &region->pieces[region->last] : NULL;
+	uint8_t unit;
+
+	if (!found || !holder || !holder->units || (uintptr_t)found - (uintptr_t)holder->data >= holder->size)
+		return found;    /* (a byte only, the work RAM, or no data) */
+	unit = holder->units[found - holder->data];
+	if (UNIT_WIDTH(unit) > 1)
+		return found - UNIT_PLACE(unit) + (UNIT_WIDTH(unit) - 1 - UNIT_PLACE(unit));
+#else
+	(void)region;
+#endif
+	return found;
+}
+
+const uint8_t *data_byte_at(uint32_t address)
+{
+	return chip_byte(&program, data_at(address));
+}
+
+/* the pieces of the program's data by where their bytes are, for program_data_address (made once the
+   pieces are loaded) */
+static const piece **by_place;
+static size_t by_place_count;
+
+static int compare_places(const void *a, const void *b)
+{
+	const uintptr_t left = (uintptr_t)(*(const piece *const *)a)->data;
+	const uintptr_t right = (uintptr_t)(*(const piece *const *)b)->data;
+	return left < right ? -1 : left > right;
+}
+
+int program_data_address(const void *pointer, uint32_t *address)
+{
+	size_t low = 0, high = program.count;
+
+	if (by_place_count != program.count)
+	{
+		const piece **made = program.count ? malloc(program.count * sizeof *made) : NULL;
+		if (!made)
+			return 0;
+		for (size_t index = 0; index < program.count; index++)
+			made[index] = &program.pieces[index];
+		qsort(made, program.count, sizeof *made, compare_places);
+		free((void *)by_place);
+		by_place = made;
+		by_place_count = program.count;
+	}
+	while (low < high)
+	{
+		const size_t middle = (low + high) / 2;
+
+		if ((uintptr_t)by_place[middle]->data <= (uintptr_t)pointer)
+			low = middle + 1;
+		else
+			high = middle;
+	}
+	if (low == 0 || (uintptr_t)pointer - (uintptr_t)by_place[low - 1]->data > by_place[low - 1]->size)
+		return 0;    /* (just past a piece's end is its: each piece has a byte more than its data, no other's) */
+	*address = by_place[low - 1]->address + (uint32_t)((uintptr_t)pointer - (uintptr_t)by_place[low - 1]->data);
+	return 1;
+}
+
+const uint8_t *data_if_any(uint32_t address)
+{
+	const uint32_t place = address & 0xffffff;
+
+	if (place >= 0x200000 && (place & 0xf00000) != 0xf00000)
+		return NULL;
+	return find(&program, folded(place));
+}
+
+const uint8_t *assets_sound_data(uint32_t offset)
+{
+	return find(&sound, offset);
+}
+
+const uint8_t *assets_sound_byte(uint32_t offset)
+{
+	return chip_byte(&sound, find(&sound, offset));
+}
+
+const char *assets_load(const char *folder)
+{
+	assets_problem[0] = 0;
+	if (!read_program(folder) || !read_sound(folder))
+	{
+		forget_files();
+		return assets_problem;
+	}
+	forget_files();
+	if (!assets_read_tilesets(folder) || !assets_read_sprites(folder) || !assets_read_samples(folder))
+		return assets_problem;
+	for (size_t index = 0; index < game_table_count; index++)
+	{
+		const uint8_t *found = find(&program, folded(game_tables[index].address));
+		named_address key;
+		const named_address *named;
+
+		/* (assets that name the table at another address are cut another way: the table the C reads is not
+		   whole there) */
+		key.name = (char *)game_tables[index].name;
+		named = bsearch(&key, program.names, program.name_count, sizeof(*program.names), by_name);
+		if (!found || (named && folded(named->address) != folded(game_tables[index].address)))
+		{
+			snprintf(assets_problem, ASSETS_PROBLEM_SIZE, "the assets have no table %s", game_tables[index].name);
+			return assets_problem;
+		}
+		*game_tables[index].data = found;
+	}
+	return NULL;
+}
+
+size_t assets_piece_count(void)
+{
+	return program.count + sound.count;
+}
+
+size_t assets_data_bytes(void)
+{
+	return program.bytes + sound.bytes;
+}
+
+int assets_dump_units(const char *path)
+{
+	FILE *output = fopen(path, "w");
+	int written = output != NULL;
+
+	if (written)
+		fprintf(output, "# ADDRESS WIDTH: the values of the program's data wider than a byte, as the loader lays them\n"
+			"# out (ORUNNERS_DUMP_UNITS); every other byte is a byte of its own\n");
+	for (size_t index = 0; index < program.count && written; index++)
+	{
+		const piece *each = &program.pieces[index];
+
+		for (uint32_t at = 0; each->units && at < each->size && written; at++)
+			if (UNIT_WIDTH(each->units[at]) > 1 && UNIT_PLACE(each->units[at]) == 0)
+				written = fprintf(output, "%06X %d\n", each->address + at, UNIT_WIDTH(each->units[at])) > 0;
+	}
+	if (output && fclose(output) != 0)
+		written = 0;
+	return written;
+}
+
+int assets_dump(const char *path)
+{
+	FILE *output = fopen(path, "wb");
+	int written = output != NULL;
+
+	/* (the program's pieces, then the sound program's, their addresses with bit 31 set) */
+	for (int which = 0; which < 2 && written; which++)
+	{
+		const data_region *region = which ? &sound : &program;
+
+		for (size_t index = 0; index < region->count && written; index++)
+		{
+			const piece *each = &region->pieces[index];
+			const uint32_t address = each->address | (which ? 0x80000000u : 0u);
+			const uint8_t head[8] = {
+				(uint8_t)address, (uint8_t)(address >> 8), (uint8_t)(address >> 16), (uint8_t)(address >> 24),
+				(uint8_t)each->size, (uint8_t)(each->size >> 8), (uint8_t)(each->size >> 16), (uint8_t)(each->size >> 24) };
+
+			written = fwrite(head, 1, 8, output) == 8 && fwrite(each->data, 1, each->size, output) == each->size;
+		}
+	}
+	if (output && fclose(output) != 0)
+		written = 0;
+	return written;
+}
