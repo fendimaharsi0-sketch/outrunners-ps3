@@ -1,0 +1,2993 @@
+# The sprite ROM's pieces in sheets (tools/sprite_sheets.py writes it; it can be edited by hand):
+# 'NNNN sheet PATH # description' starts a sheet at piece record NNNN, up to the next sheet line
+# (a sheet may take several stretches); 'NNNN row NAME' starts a row. Records by number (the
+# records at 0x122B74, 12 bytes each).
+0000 sheet attract/bar_picture  # the bars of the attract mode's bar picture
+0000 row bar_picture
+000F sheet cars/road_monster/body  # ROAD MONSTER, the pink car (model 5): the body by the view's height
+000F row view_height_0
+0017 row view_height_1
+001F row view_height_2
+0027 row view_height_3
+002F row view_height_4
+0037 row view_height_5
+003F row side_and_rollover
+004F sheet cars/wild_chaser/body  # WILD CHASER, the green truck (model 7): the body by the view's height
+004F row view_height_0
+0057 row view_height_1
+005F row view_height_2
+0067 row view_height_3
+006F row view_height_4
+0077 row view_height_5
+007F row side_and_rollover
+008F sheet cars/speed_buster/body  # SPEED BUSTER, the red car (model 1): the body by the view's height
+008F row view_height_0
+0097 row view_height_1
+009F row view_height_2
+00A7 row view_height_3
+00AF row view_height_4
+00B7 row view_height_5
+00BF row side_and_rollover
+00CF sheet cars/quick_reactor/body  # QUICK REACTOR, the orange car (model 6): the body by the view's height
+00CF row view_height_0
+00D7 row view_height_1
+00DF row view_height_2
+00E7 row view_height_3
+00EF row view_height_4
+00F7 row view_height_5
+00FF row side_and_rollover
+010F sheet cars/mad_power/body  # MAD POWER, the yellow car (model 0): the body by the view's height
+010F row view_height_0
+0117 row view_height_1
+011F row view_height_2
+0127 row view_height_3
+012F row view_height_4
+0137 row view_height_5
+013F row side_and_rollover
+014F sheet cars/easy_handling/body  # EASY HANDLING, the blue car (model 2): the body by the view's height
+014F row view_height_0
+0157 row view_height_1
+015F row view_height_2
+0167 row view_height_3
+016F row view_height_4
+0177 row view_height_5
+017F row side_and_rollover
+018F sheet cars/smooth_operator/body  # SMOOTH OPERATOR, the silver car (model 3): the body by the view's height
+018F row view_height_0
+0197 row view_height_1
+019F row view_height_2
+01A7 row view_height_3
+01AF row view_height_4
+01B7 row view_height_5
+01BF row side_and_rollover
+01CF sheet cars/bad_boy/body  # BAD BOY, the black car (model 4): the body by the view's height
+01CF row view_height_0
+01D7 row view_height_1
+01DF row view_height_2
+01E7 row view_height_3
+01EF row view_height_4
+01F7 row view_height_5
+01FF row side_and_rollover
+020F sheet fonts/credit_font  # the font of the credit display
+020F row credit_font
+028F sheet cars/bad_boy/driver  # BAD BOY, the black car (model 4): the driver by the car's view
+028F row driver_height_0_angle_0
+0294 row driver_height_0_angle_1
+0299 row driver_height_0_angle_2
+029E row driver_height_0_angle_3
+02A3 row driver_height_0_angle_4
+02A8 row driver_height_0_angle_5
+02AD row driver_height_0_angle_6
+02B2 row driver_height_0_angle_7
+02B7 row driver_height_0_angle_1_mirrored
+02BC row driver_height_0_angle_2_mirrored
+02C1 row driver_height_0_angle_3_mirrored
+02C6 row driver_height_0_angle_4_mirrored
+02CB row driver_height_0_angle_5_mirrored
+02D0 row driver_height_0_angle_6_mirrored
+02D5 row driver_height_0_angle_7_mirrored
+02DA row driver_height_1_angle_0
+02DF row driver_height_1_angle_1
+02E4 row driver_height_1_angle_2
+02E9 row driver_height_1_angle_3
+02EE row driver_height_1_angle_4
+02F3 row driver_height_1_angle_5
+02F8 row driver_height_1_angle_6
+02FD row driver_height_1_angle_7
+0302 row driver_height_1_angle_1_mirrored
+0307 row driver_height_1_angle_2_mirrored
+030C row driver_height_1_angle_3_mirrored
+0311 row driver_height_1_angle_4_mirrored
+0316 row driver_height_1_angle_5_mirrored
+031B row driver_height_1_angle_6_mirrored
+0320 row driver_height_1_angle_7_mirrored
+0325 row driver_height_2_angle_0
+032A row driver_height_2_angle_1
+032F row driver_height_2_angle_2
+0334 row driver_height_2_angle_3
+0339 row driver_height_2_angle_4
+033E row driver_height_2_angle_5
+0343 row driver_height_2_angle_6
+0348 row driver_height_2_angle_7
+034D row driver_height_2_angle_1_mirrored
+0352 row driver_height_2_angle_2_mirrored
+0357 row driver_height_2_angle_3_mirrored
+035C row driver_height_2_angle_4_mirrored
+0361 row driver_height_2_angle_5_mirrored
+0366 row driver_height_2_angle_6_mirrored
+036B row driver_height_2_angle_7_mirrored
+0370 row driver_height_3_angle_0
+0375 row driver_height_3_angle_1
+037A row driver_height_3_angle_2
+037F row driver_height_3_angle_3
+0384 row driver_height_3_angle_4
+0389 row driver_height_3_angle_5
+038E row driver_height_3_angle_6
+0393 row driver_height_3_angle_7
+0398 row driver_height_3_angle_1_mirrored
+039D row driver_height_3_angle_2_mirrored
+03A2 row driver_height_3_angle_3_mirrored
+03A7 row driver_height_3_angle_4_mirrored
+03AC row driver_height_3_angle_5_mirrored
+03B1 row driver_height_3_angle_6_mirrored
+03B6 row driver_height_3_angle_7_mirrored
+03BB row driver_height_4_angle_0
+03C0 row driver_height_4_angle_1
+03C5 row driver_height_4_angle_2
+03CA row driver_height_4_angle_3
+03CF row driver_height_4_angle_4
+03D4 row driver_height_4_angle_5
+03D9 row driver_height_4_angle_6
+03DE row driver_height_4_angle_7
+03E3 row driver_height_4_angle_1_mirrored
+03E8 row driver_height_4_angle_2_mirrored
+03ED row driver_height_4_angle_3_mirrored
+03F2 row driver_height_4_angle_4_mirrored
+03F7 row driver_height_4_angle_5_mirrored
+03FC row driver_height_4_angle_6_mirrored
+0401 row driver_height_4_angle_7_mirrored
+0406 row driver_height_5_angle_0
+040B row driver_height_5_angle_1
+0410 row driver_height_5_angle_2
+0415 row driver_height_5_angle_3
+041A row driver_height_5_angle_4
+041F row driver_height_5_angle_5
+0424 row driver_height_5_angle_6
+0429 row driver_height_5_angle_7
+042E row driver_height_5_angle_1_mirrored
+0433 row driver_height_5_angle_2_mirrored
+0438 row driver_height_5_angle_3_mirrored
+043D row driver_height_5_angle_4_mirrored
+0442 row driver_height_5_angle_5_mirrored
+0447 row driver_height_5_angle_6_mirrored
+044C row driver_height_5_angle_7_mirrored
+0451 row driver_side_0
+0452 row driver_side_1
+0453 row driver_side_2
+0454 row driver_side_3
+0455 row driver_side_0_mirrored
+0456 row driver_side_1_mirrored
+0457 row driver_side_2_mirrored
+0458 row driver_side_3_mirrored
+0459 sheet cars/smooth_operator/driver  # SMOOTH OPERATOR, the silver car (model 3): the driver by the car's view
+0459 row driver_height_0_angle_0
+045A row driver_height_0_angle_1_mirrored
+045D row driver_height_0_angle_4_mirrored
+0460 row driver_height_0_angle_7_mirrored
+0461 row driver_height_0_angle_1
+0464 row driver_height_0_angle_4
+0465 row driver_height_0_angle_5
+0466 row driver_height_0_angle_6
+0467 row driver_height_0_angle_7
+0468 row driver_height_1_angle_0
+0469 row driver_height_1_angle_1_mirrored
+046A row driver_height_1_angle_2_mirrored
+046B row driver_height_1_angle_3_mirrored
+046C row driver_height_1_angle_4_mirrored
+046D row driver_height_1_angle_5_mirrored
+046E row driver_height_1_angle_6_mirrored
+046F row driver_height_1_angle_7_mirrored
+0470 row driver_height_1_angle_1
+0471 row driver_height_1_angle_2
+0472 row driver_height_1_angle_3
+0473 row driver_height_1_angle_4
+0474 row driver_height_1_angle_5
+0475 row driver_height_1_angle_6
+0476 row driver_height_1_angle_7
+0477 row driver_height_2_angle_0
+0478 row driver_height_2_angle_1_mirrored
+0479 row driver_height_2_angle_2_mirrored
+047A row driver_height_2_angle_3_mirrored
+047B row driver_height_2_angle_4_mirrored
+047C row driver_height_2_angle_5_mirrored
+047D row driver_height_2_angle_6_mirrored
+047E row driver_height_2_angle_7_mirrored
+047F row driver_height_2_angle_1
+0480 row driver_height_2_angle_2
+0481 row driver_height_2_angle_3
+0482 row driver_height_2_angle_4
+0483 row driver_height_2_angle_5
+0484 row driver_height_2_angle_6
+0485 row driver_height_2_angle_7
+0486 row driver_height_3_angle_0
+0487 row driver_height_3_angle_1_mirrored
+0488 row driver_height_3_angle_2_mirrored
+0489 row driver_height_3_angle_3_mirrored
+048A row driver_height_3_angle_4_mirrored
+048B row driver_height_3_angle_5_mirrored
+048C row driver_height_3_angle_6_mirrored
+048D row driver_height_3_angle_7_mirrored
+048E row driver_height_3_angle_1
+048F row driver_height_3_angle_2
+0490 row driver_height_3_angle_3
+0491 row driver_height_3_angle_4
+0492 row driver_height_3_angle_5
+0493 row driver_height_3_angle_6
+0494 row driver_height_3_angle_7
+0495 row driver_height_4_angle_0
+0496 row driver_height_4_angle_1_mirrored
+0497 row driver_height_4_angle_2_mirrored
+0498 row driver_height_4_angle_3_mirrored
+0499 row driver_height_4_angle_4_mirrored
+049A row driver_height_4_angle_5_mirrored
+049B row driver_height_4_angle_6_mirrored
+049C row driver_height_4_angle_7_mirrored
+049D row driver_height_4_angle_1
+049E row driver_height_4_angle_2
+049F row driver_height_4_angle_3
+04A0 row driver_height_4_angle_4
+04A1 row driver_height_4_angle_5
+04A2 row driver_height_4_angle_6
+04A3 row driver_height_4_angle_7
+04A4 row driver_height_5_angle_0
+04A5 row driver_height_5_angle_1_mirrored
+04A6 row driver_height_5_angle_2_mirrored
+04A7 row driver_height_5_angle_3_mirrored
+04A8 row driver_height_5_angle_4_mirrored
+04A9 row driver_height_5_angle_5_mirrored
+04AA row driver_height_5_angle_6_mirrored
+04AB row driver_height_5_angle_7_mirrored
+04AC row driver_height_5_angle_1
+04AD row driver_height_5_angle_2
+04AE row driver_height_5_angle_3
+04AF row driver_height_5_angle_4
+04B0 row driver_height_5_angle_5
+04B1 row driver_height_5_angle_6
+04B2 row driver_height_5_angle_7
+04B3 row driver_height_0_angle_0
+04B7 row driver_height_0_angle_4
+04BB row driver_height_0_angle_5
+04BF row driver_height_0_angle_6
+04C3 row driver_height_0_angle_7
+04C7 row driver_height_1_angle_0
+04CB row driver_height_1_angle_1
+04CF row driver_height_1_angle_2
+04D3 row driver_height_1_angle_3
+04D7 row driver_height_1_angle_4
+04DB row driver_height_1_angle_5
+04DF row driver_height_1_angle_6
+04E3 row driver_height_1_angle_7
+04E7 row driver_height_2_angle_0
+04EB row driver_height_2_angle_1
+04EF row driver_height_2_angle_2
+04F3 row driver_height_2_angle_3
+04F7 row driver_height_2_angle_4
+04FB row driver_height_2_angle_5
+04FF row driver_height_2_angle_6
+0503 row driver_height_2_angle_7
+0507 row driver_height_3_angle_0
+050B row driver_height_3_angle_1
+050F row driver_height_3_angle_2
+0513 row driver_height_3_angle_3
+0517 row driver_height_3_angle_4
+051B row driver_height_3_angle_5
+051F row driver_height_3_angle_6
+0523 row driver_height_3_angle_7
+0527 row driver_height_4_angle_0
+052B row driver_height_4_angle_1
+052F row driver_height_4_angle_2
+0533 row driver_height_4_angle_3
+0537 row driver_height_4_angle_4
+053B row driver_height_4_angle_5
+053F row driver_height_4_angle_6
+0543 row driver_height_4_angle_7
+0547 row driver_height_5_angle_0
+054B row driver_height_5_angle_1
+054F row driver_height_5_angle_2
+0553 row driver_height_5_angle_3
+0557 row driver_height_5_angle_4
+055B row driver_height_5_angle_5
+055F row driver_height_5_angle_6
+0563 row driver_height_5_angle_7
+0567 row driver_height_0_angle_1_mirrored
+056B row driver_height_0_angle_4_mirrored
+056F row driver_height_0_angle_7_mirrored
+0573 row driver_height_1_angle_1_mirrored
+0577 row driver_height_1_angle_2_mirrored
+057B row driver_height_1_angle_3_mirrored
+057F row driver_height_1_angle_4_mirrored
+0583 row driver_height_1_angle_5_mirrored
+0587 row driver_height_1_angle_6_mirrored
+058B row driver_height_1_angle_7_mirrored
+058F row driver_height_2_angle_1_mirrored
+0593 row driver_height_2_angle_2_mirrored
+0597 row driver_height_2_angle_3_mirrored
+059B row driver_height_2_angle_4_mirrored
+059F row driver_height_2_angle_5_mirrored
+05A3 row driver_height_2_angle_6_mirrored
+05A7 row driver_height_2_angle_7_mirrored
+05AB row driver_height_3_angle_1_mirrored
+05AF row driver_height_3_angle_2_mirrored
+05B3 row driver_height_3_angle_3_mirrored
+05B7 row driver_height_3_angle_4_mirrored
+05BB row driver_height_3_angle_5_mirrored
+05BF row driver_height_3_angle_6_mirrored
+05C3 row driver_height_3_angle_7_mirrored
+05C7 row driver_height_4_angle_1_mirrored
+05CB row driver_height_4_angle_2_mirrored
+05CF row driver_height_4_angle_3_mirrored
+05D3 row driver_height_4_angle_4_mirrored
+05D7 row driver_height_4_angle_5_mirrored
+05DB row driver_height_4_angle_6_mirrored
+05DF row driver_height_4_angle_7_mirrored
+05E3 row driver_height_5_angle_1_mirrored
+05E7 row driver_height_5_angle_2_mirrored
+05EB row driver_height_5_angle_3_mirrored
+05EF row driver_height_5_angle_4_mirrored
+05F3 row driver_height_5_angle_5_mirrored
+05F7 row driver_height_5_angle_6_mirrored
+05FB row driver_height_5_angle_7_mirrored
+05FF row driver_side_0
+0600 row driver_side_1
+0601 row driver_side_2
+0602 row driver_side_3
+0603 row driver_side_0_mirrored
+0604 row driver_side_1_mirrored
+0605 row driver_side_2_mirrored
+0606 row driver_side_3_mirrored
+0607 sheet cars/speed_buster/driver  # SPEED BUSTER, the red car (model 1): the driver by the car's view
+0607 row driver_height_0_angle_0
+060A row driver_height_0_angle_1
+060D row driver_height_0_angle_2
+0610 row driver_height_0_angle_3
+0613 row driver_height_0_angle_4
+0616 row driver_height_0_angle_5
+0619 row driver_height_0_angle_6
+061C row driver_height_0_angle_7
+061F row driver_height_0_angle_1_mirrored
+0622 row driver_height_0_angle_2_mirrored
+0625 row driver_height_0_angle_3_mirrored
+0628 row driver_height_0_angle_4_mirrored
+062B row driver_height_0_angle_5_mirrored
+062E row driver_height_0_angle_6_mirrored
+0631 row driver_height_0_angle_7_mirrored
+0634 row driver_height_1_angle_0
+0637 row driver_height_1_angle_1
+063A row driver_height_1_angle_2
+063D row driver_height_1_angle_3
+0640 row driver_height_1_angle_4
+0643 row driver_height_1_angle_5
+0646 row driver_height_1_angle_6
+0649 row driver_height_1_angle_7
+064C row driver_height_1_angle_1_mirrored
+064F row driver_height_1_angle_2_mirrored
+0652 row driver_height_1_angle_3_mirrored
+0655 row driver_height_1_angle_4_mirrored
+0658 row driver_height_1_angle_5_mirrored
+065B row driver_height_1_angle_6_mirrored
+065E row driver_height_1_angle_7_mirrored
+0661 row driver_height_2_angle_0
+0664 row driver_height_2_angle_1
+0667 row driver_height_2_angle_2
+066A row driver_height_2_angle_3
+066D row driver_height_2_angle_4
+0670 row driver_height_2_angle_5
+0673 row driver_height_2_angle_6
+0676 row driver_height_2_angle_7
+0679 row driver_height_2_angle_1_mirrored
+067C row driver_height_2_angle_2_mirrored
+067F row driver_height_2_angle_3_mirrored
+0682 row driver_height_2_angle_4_mirrored
+0685 row driver_height_2_angle_5_mirrored
+0688 row driver_height_2_angle_6_mirrored
+068B row driver_height_2_angle_7_mirrored
+068E row driver_height_3_angle_0
+0691 row driver_height_3_angle_1
+0694 row driver_height_3_angle_2
+0697 row driver_height_3_angle_3
+069A row driver_height_3_angle_4
+069D row driver_height_3_angle_5
+06A0 row driver_height_3_angle_6
+06A3 row driver_height_3_angle_7
+06A6 row driver_height_3_angle_1_mirrored
+06A9 row driver_height_3_angle_2_mirrored
+06AC row driver_height_3_angle_3_mirrored
+06AF row driver_height_3_angle_4_mirrored
+06B2 row driver_height_3_angle_5_mirrored
+06B5 row driver_height_3_angle_6_mirrored
+06B8 row driver_height_3_angle_7_mirrored
+06BB row driver_height_4_angle_0
+06BE row driver_height_4_angle_1
+06C1 row driver_height_4_angle_2
+06C4 row driver_height_4_angle_3
+06C7 row driver_height_4_angle_4
+06CA row driver_height_4_angle_5
+06CD row driver_height_4_angle_6
+06D0 row driver_height_4_angle_7
+06D3 row driver_height_4_angle_1_mirrored
+06D6 row driver_height_4_angle_2_mirrored
+06D9 row driver_height_4_angle_3_mirrored
+06DC row driver_height_4_angle_4_mirrored
+06DF row driver_height_4_angle_5_mirrored
+06E2 row driver_height_4_angle_6_mirrored
+06E5 row driver_height_4_angle_7_mirrored
+06E8 row driver_height_5_angle_0
+06EB row driver_height_5_angle_1
+06EE row driver_height_5_angle_2
+06F1 row driver_height_5_angle_3
+06F4 row driver_height_5_angle_4
+06F7 row driver_height_5_angle_5
+06FA row driver_height_5_angle_6
+06FD row driver_height_5_angle_7
+0700 row driver_height_5_angle_1_mirrored
+0703 row driver_height_5_angle_2_mirrored
+0706 row driver_height_5_angle_3_mirrored
+0709 row driver_height_5_angle_4_mirrored
+070C row driver_height_5_angle_5_mirrored
+070F row driver_height_5_angle_6_mirrored
+0712 row driver_height_5_angle_7_mirrored
+0715 row driver_side_0
+0716 row driver_side_1
+0717 row driver_side_2
+0718 row driver_side_3
+0719 row driver_side_0_mirrored
+071A row driver_side_1_mirrored
+071B row driver_side_2_mirrored
+071C row driver_side_3_mirrored
+071D sheet cars/speed_buster/crash  # SPEED BUSTER, the red car (model 1): the riders thrown out in a crash
+071D row driver_thrown
+0727 sheet cars/speed_buster/passenger  # SPEED BUSTER, the red car (model 1): the passenger by the car's view
+0727 row passenger_height_0_angle_0
+072C row passenger_height_0_angle_1
+0731 row passenger_height_0_angle_2
+0736 row passenger_height_0_angle_3
+073B row passenger_height_0_angle_4
+0740 row passenger_height_0_angle_5
+0745 row passenger_height_0_angle_6
+074A row passenger_height_0_angle_7
+074F row passenger_height_0_angle_1_mirrored
+0754 row passenger_height_0_angle_2_mirrored
+0759 row passenger_height_0_angle_3_mirrored
+075E row passenger_height_0_angle_4_mirrored
+0763 row passenger_height_0_angle_5_mirrored
+0768 row passenger_height_0_angle_6_mirrored
+076D row passenger_height_0_angle_7_mirrored
+0772 row passenger_height_1_angle_0
+0777 row passenger_height_1_angle_1
+077C row passenger_height_1_angle_2
+0781 row passenger_height_1_angle_3
+0786 row passenger_height_1_angle_4
+078B row passenger_height_1_angle_5
+0790 row passenger_height_1_angle_6
+0795 row passenger_height_1_angle_7
+079A row passenger_height_1_angle_1_mirrored
+079F row passenger_height_1_angle_2_mirrored
+07A4 row passenger_height_1_angle_3_mirrored
+07A9 row passenger_height_1_angle_4_mirrored
+07AE row passenger_height_1_angle_5_mirrored
+07B3 row passenger_height_1_angle_6_mirrored
+07B8 row passenger_height_1_angle_7_mirrored
+07BD row passenger_height_2_angle_0
+07C2 row passenger_height_2_angle_1
+07C7 row passenger_height_2_angle_2
+07CC row passenger_height_2_angle_3
+07D1 row passenger_height_2_angle_4
+07D6 row passenger_height_2_angle_5
+07DB row passenger_height_2_angle_6
+07E0 row passenger_height_2_angle_7
+07E5 row passenger_height_2_angle_1_mirrored
+07EA row passenger_height_2_angle_2_mirrored
+07EF row passenger_height_2_angle_3_mirrored
+07F4 row passenger_height_2_angle_4_mirrored
+07F9 row passenger_height_2_angle_5_mirrored
+07FE row passenger_height_2_angle_6_mirrored
+0803 row passenger_height_2_angle_7_mirrored
+0808 row passenger_height_3_angle_0
+080D row passenger_height_3_angle_1
+0812 row passenger_height_3_angle_2
+0817 row passenger_height_3_angle_3
+081C row passenger_height_3_angle_4
+0821 row passenger_height_3_angle_5
+0826 row passenger_height_3_angle_6
+082B row passenger_height_3_angle_7
+0830 row passenger_height_3_angle_1_mirrored
+0835 row passenger_height_3_angle_2_mirrored
+083A row passenger_height_3_angle_3_mirrored
+083F row passenger_height_3_angle_4_mirrored
+0844 row passenger_height_3_angle_5_mirrored
+0849 row passenger_height_3_angle_6_mirrored
+084E row passenger_height_3_angle_7_mirrored
+0853 row passenger_height_4_angle_0
+0858 row passenger_height_4_angle_1
+085D row passenger_height_4_angle_2
+0862 row passenger_height_4_angle_3
+0867 row passenger_height_4_angle_4
+086C row passenger_height_4_angle_5
+0871 row passenger_height_4_angle_6
+0876 row passenger_height_4_angle_7
+087B row passenger_height_4_angle_1_mirrored
+0880 row passenger_height_4_angle_2_mirrored
+0885 row passenger_height_4_angle_3_mirrored
+088A row passenger_height_4_angle_4_mirrored
+088F row passenger_height_4_angle_5_mirrored
+0894 row passenger_height_4_angle_6_mirrored
+0899 row passenger_height_4_angle_7_mirrored
+089E row passenger_height_5_angle_0
+08A3 row passenger_height_5_angle_1
+08A8 row passenger_height_5_angle_2
+08AD row passenger_height_5_angle_3
+08B2 row passenger_height_5_angle_4
+08B7 row passenger_height_5_angle_5
+08BC row passenger_height_5_angle_6
+08C1 row passenger_height_5_angle_7
+08C6 row passenger_height_5_angle_1_mirrored
+08CB row passenger_height_5_angle_2_mirrored
+08D0 row passenger_height_5_angle_3_mirrored
+08D5 row passenger_height_5_angle_4_mirrored
+08DA row passenger_height_5_angle_5_mirrored
+08DF row passenger_height_5_angle_6_mirrored
+08E4 row passenger_height_5_angle_7_mirrored
+08E9 row passenger_side_0
+08EA row passenger_side_1
+08EB row passenger_side_2
+08EC row passenger_side_3
+08ED row passenger_side_0_mirrored
+08EE row passenger_side_1_mirrored
+08EF row passenger_side_2_mirrored
+08F0 row passenger_side_3_mirrored
+08F1 sheet cars/speed_buster/crash  # SPEED BUSTER, the red car (model 1): the riders thrown out in a crash
+08F1 row passenger_thrown
+08FB sheet cars/wild_chaser/driver  # WILD CHASER, the green truck (model 7): the driver by the car's view
+08FB row driver_height_0_angle_0
+08FE row driver_height_0_angle_1
+0901 row driver_height_0_angle_2
+0904 row driver_height_0_angle_3
+0907 row driver_height_0_angle_4
+090A row driver_height_0_angle_5
+090D row driver_height_0_angle_6
+0910 row driver_height_0_angle_7
+0913 row driver_height_0_angle_1_mirrored
+0916 row driver_height_0_angle_2_mirrored
+0919 row driver_height_0_angle_3_mirrored
+091C row driver_height_0_angle_4_mirrored
+091F row driver_height_0_angle_5_mirrored
+0922 row driver_height_0_angle_6_mirrored
+0925 row driver_height_0_angle_7_mirrored
+0928 row driver_height_1_angle_0
+092B row driver_height_1_angle_1
+092E row driver_height_1_angle_2
+0931 row driver_height_1_angle_3
+0934 row driver_height_1_angle_4
+0937 row driver_height_1_angle_5
+093A row driver_height_1_angle_6
+093D row driver_height_1_angle_7
+0940 row driver_height_1_angle_1_mirrored
+0943 row driver_height_1_angle_2_mirrored
+0946 row driver_height_1_angle_3_mirrored
+0949 row driver_height_1_angle_4_mirrored
+094C row driver_height_1_angle_5_mirrored
+094F row driver_height_1_angle_6_mirrored
+0952 row driver_height_1_angle_7_mirrored
+0955 row driver_height_2_angle_0
+0958 row driver_height_2_angle_1
+095B row driver_height_2_angle_2
+095E row driver_height_2_angle_3
+0961 row driver_height_2_angle_4
+0964 row driver_height_2_angle_5
+0967 row driver_height_2_angle_6
+096A row driver_height_2_angle_7
+096D row driver_height_2_angle_1_mirrored
+0970 row driver_height_2_angle_2_mirrored
+0973 row driver_height_2_angle_3_mirrored
+0976 row driver_height_2_angle_4_mirrored
+0979 row driver_height_2_angle_5_mirrored
+097C row driver_height_2_angle_6_mirrored
+097F row driver_height_2_angle_7_mirrored
+0982 row driver_height_3_angle_0
+0985 row driver_height_3_angle_1
+0988 row driver_height_3_angle_2
+098B row driver_height_3_angle_3
+098E row driver_height_3_angle_4
+0991 row driver_height_3_angle_5
+0994 row driver_height_3_angle_6
+0997 row driver_height_3_angle_7
+099A row driver_height_3_angle_1_mirrored
+099D row driver_height_3_angle_2_mirrored
+09A0 row driver_height_3_angle_3_mirrored
+09A3 row driver_height_3_angle_4_mirrored
+09A6 row driver_height_3_angle_5_mirrored
+09A9 row driver_height_3_angle_6_mirrored
+09AC row driver_height_3_angle_7_mirrored
+09AF row driver_height_4_angle_0
+09B2 row driver_height_4_angle_1
+09B5 row driver_height_4_angle_2
+09B8 row driver_height_4_angle_3
+09BB row driver_height_4_angle_4
+09BE row driver_height_4_angle_5
+09C1 row driver_height_4_angle_6
+09C4 row driver_height_4_angle_7
+09C7 row driver_height_4_angle_1_mirrored
+09CA row driver_height_4_angle_2_mirrored
+09CD row driver_height_4_angle_3_mirrored
+09D0 row driver_height_4_angle_4_mirrored
+09D3 row driver_height_4_angle_5_mirrored
+09D6 row driver_height_4_angle_6_mirrored
+09D9 row driver_height_4_angle_7_mirrored
+09DC row driver_height_5_angle_0
+09DF row driver_height_5_angle_1
+09E2 row driver_height_5_angle_2
+09E5 row driver_height_5_angle_3
+09E8 row driver_height_5_angle_4
+09EB row driver_height_5_angle_5
+09EE row driver_height_5_angle_6
+09F1 row driver_height_5_angle_7
+09F4 row driver_height_5_angle_1_mirrored
+09F7 row driver_height_5_angle_2_mirrored
+09FA row driver_height_5_angle_3_mirrored
+09FD row driver_height_5_angle_4_mirrored
+0A00 row driver_height_5_angle_5_mirrored
+0A03 row driver_height_5_angle_6_mirrored
+0A06 row driver_height_5_angle_7_mirrored
+0A09 row driver_side_0
+0A0A row driver_side_1
+0A0B row driver_side_2
+0A0C row driver_side_3
+0A0D row driver_side_0_mirrored
+0A0E row driver_side_1_mirrored
+0A0F row driver_side_2_mirrored
+0A10 row driver_side_3_mirrored
+0A11 sheet cars/wild_chaser/crash  # WILD CHASER, the green truck (model 7): the riders thrown out in a crash
+0A11 row driver_thrown
+0A1C sheet cars/mad_power/driver  # MAD POWER, the yellow car (model 0): the driver by the car's view
+0A1C row driver_height_0_angle_0
+0A20 row driver_height_0_angle_1
+0A24 row driver_height_0_angle_2
+0A28 row driver_height_0_angle_3
+0A2C row driver_height_0_angle_4
+0A30 row driver_height_0_angle_5
+0A34 row driver_height_0_angle_6
+0A38 row driver_height_0_angle_7
+0A3C row driver_height_0_angle_1_mirrored
+0A40 row driver_height_0_angle_2_mirrored
+0A43 row driver_height_0_angle_3_mirrored
+0A48 row driver_height_0_angle_4_mirrored
+0A4C row driver_height_0_angle_5_mirrored
+0A50 row driver_height_0_angle_6_mirrored
+0A54 row driver_height_0_angle_7_mirrored
+0A58 row driver_height_1_angle_0
+0A5C row driver_height_1_angle_1
+0A60 row driver_height_1_angle_2
+0A64 row driver_height_1_angle_3
+0A68 row driver_height_1_angle_4
+0A6C row driver_height_1_angle_5
+0A70 row driver_height_1_angle_6
+0A74 row driver_height_1_angle_7
+0A78 row driver_height_1_angle_1_mirrored
+0A7C row driver_height_1_angle_2_mirrored
+0A80 row driver_height_1_angle_3_mirrored
+0A84 row driver_height_1_angle_4_mirrored
+0A88 row driver_height_1_angle_5_mirrored
+0A8C row driver_height_1_angle_6_mirrored
+0A90 row driver_height_1_angle_7_mirrored
+0A94 row driver_height_2_angle_0
+0A98 row driver_height_2_angle_1
+0A9C row driver_height_2_angle_2
+0AA0 row driver_height_2_angle_3
+0AA4 row driver_height_2_angle_4
+0AA8 row driver_height_2_angle_5
+0AAC row driver_height_2_angle_6
+0AB0 row driver_height_2_angle_7
+0AB4 row driver_height_2_angle_1_mirrored
+0AB8 row driver_height_2_angle_2_mirrored
+0ABC row driver_height_2_angle_3_mirrored
+0AC0 row driver_height_2_angle_4_mirrored
+0AC4 row driver_height_2_angle_5_mirrored
+0AC8 row driver_height_2_angle_6_mirrored
+0ACC row driver_height_2_angle_7_mirrored
+0AD0 row driver_height_3_angle_0
+0AD4 row driver_height_3_angle_1
+0AD8 row driver_height_3_angle_2
+0ADC row driver_height_3_angle_3
+0AE0 row driver_height_3_angle_4
+0AE4 row driver_height_3_angle_5
+0AE8 row driver_height_3_angle_6
+0AEC row driver_height_3_angle_7
+0AF0 row driver_height_3_angle_1_mirrored
+0AF4 row driver_height_3_angle_2_mirrored
+0AF8 row driver_height_3_angle_3_mirrored
+0AFC row driver_height_3_angle_4_mirrored
+0B00 row driver_height_3_angle_5_mirrored
+0B04 row driver_height_3_angle_6_mirrored
+0B08 row driver_height_3_angle_7_mirrored
+0B0C row driver_height_4_angle_0
+0B10 row driver_height_4_angle_1
+0B14 row driver_height_4_angle_2
+0B18 row driver_height_4_angle_3
+0B1C row driver_height_4_angle_4
+0B20 row driver_height_4_angle_5
+0B24 row driver_height_4_angle_6
+0B28 row driver_height_4_angle_7
+0B2C row driver_height_4_angle_1_mirrored
+0B30 row driver_height_4_angle_2_mirrored
+0B34 row driver_height_4_angle_3_mirrored
+0B38 row driver_height_4_angle_4_mirrored
+0B3C row driver_height_4_angle_5_mirrored
+0B40 row driver_height_4_angle_6_mirrored
+0B44 row driver_height_4_angle_7_mirrored
+0B48 row driver_height_5_angle_0
+0B4C row driver_height_5_angle_1
+0B50 row driver_height_5_angle_2
+0B54 row driver_height_5_angle_3
+0B58 row driver_height_5_angle_4
+0B5C row driver_height_5_angle_5
+0B60 row driver_height_5_angle_6
+0B64 row driver_height_5_angle_7
+0B68 row driver_height_5_angle_1_mirrored
+0B6C row driver_height_5_angle_2_mirrored
+0B70 row driver_height_5_angle_3_mirrored
+0B74 row driver_height_5_angle_4_mirrored
+0B78 row driver_height_5_angle_5_mirrored
+0B7C row driver_height_5_angle_6_mirrored
+0B80 row driver_height_5_angle_7_mirrored
+0B84 row driver_side_0
+0B85 row driver_side_1
+0B86 row driver_side_2
+0B87 row driver_side_3
+0B88 row driver_side_0_mirrored
+0B89 row driver_side_1_mirrored
+0B8A row driver_side_2_mirrored
+0B8B row driver_side_3_mirrored
+0B8C sheet cars/mad_power/crash  # MAD POWER, the yellow car (model 0): the riders thrown out in a crash
+0B8C row driver_thrown
+0B96 sheet cars/mad_power/couple  # MAD POWER, the yellow car (model 0): the couple who drive it
+0B96 row couple
+0B98 sheet cars/speed_buster/couple  # SPEED BUSTER, the red car (model 1): the couple who drive it
+0B98 row couple
+0B9A sheet cars/easy_handling/couple  # EASY HANDLING, the blue car (model 2): the couple who drive it
+0B9A row couple
+0B9C sheet endings/smooth_operator/driver  # SMOOTH OPERATOR, the silver car (model 3): the driver in the goal scene
+0B9C row driver_standing
+0B9D sheet cars/smooth_operator/couple  # SMOOTH OPERATOR, the silver car (model 3): the couple who drive it
+0B9D row couple
+0B9E sheet unused/railings/railings  # railings no animation shows
+0B9E row wooden_railing
+0B9F row wooden_railing_2
+0BA0 row rail
+0BA1 row wooden_railing_3
+0BA2 sheet effects/sprays  # what the wheels throw up: smoke, dust, water, grass, snow
+0BA2 row acceleration_smoke
+0BA7 sheet scenery/checkpoints/checkpoint_gate  # the light towers, scaffolds and line of a checkpoint
+0BA7 row bunting_scaffold
+0BAC row checkpoint_line
+0BB1 sheet scenery/egypt/desert  # sand dunes of Egypt (stages 13 and 20)
+0BB1 row dune
+0BB6 row dune_2
+0BBB row dune_3
+0BC0 sheet unused/scenery/egypt  # scenery of Egypt (stages 13 and 20) no animation shows
+0BC0 row dune_4
+0BC5 row dune_5
+0BCA sheet scenery/egypt/desert  # sand dunes of Egypt (stages 13 and 20)
+0BCA row dune_6
+0BCF sheet unused/scenery/egypt  # scenery of Egypt (stages 13 and 20) no animation shows
+0BCF row dune_7
+0BD4 sheet scenery/egypt/village  # the village of Egypt (stages 13 and 20)
+0BD4 row mud_brick_houses
+0BD9 row mud_brick_house
+0BDE row mud_brick_house_2
+0BE3 row flat_roof_houses
+0BE8 row flat_roof_house
+0BED sheet scenery/egypt/ruins  # ruins of Egypt (stages 13 and 20)
+0BED row rubble
+0BF2 row rubble_2
+0BF7 row colossi
+0BFC sheet scenery/egypt/backdrop  # the landmark on the horizon of Egypt (stages 13 and 20)
+0BFC row pyramids
+0BFE row pyramids_2
+0C00 sheet scenery/egypt/ruins  # ruins of Egypt (stages 13 and 20)
+0C00 row ruined_block
+0C05 row ruined_colonnade
+0C0A row temple_columns
+0C0F row sphinx
+0C14 row rubble_3
+0C19 sheet scenery/egypt/camels  # camels crossing the road of Egypt (stages 13 and 20)
+0C19 row camel
+0C37 sheet scenery/destination_signs/destination_signs  # the billboards naming where each branch goes
+0C37 row australia
+0C3C row china
+0C41 row egypt
+0C46 row france
+0C4B row germany
+0C50 row grand_canyon
+0C55 row hawaii
+0C5A row japan
+0C5F row niagara_falls
+0C64 row san_francisco
+0C69 row hong_kong
+0C6E row kenya
+0C73 row mediterranean_sea
+0C78 row spain
+0C7D row switzerland
+0C82 row pacific_ocean_crossway_bridge
+0C87 row atlantic_ocean_undersea_tunnel
+0C8C row northern_europe
+0C91 row south_america
+0C96 row russia
+0C9B sheet scenery/mediterranean_sea/village  # the village of the Mediterranean Sea (stages 14 and 19)
+0C9B row white_houses
+0CA0 row white_houses_2
+0CA5 row white_houses_3
+0CAA row domed_houses
+0CAF row round_house
+0CB4 row thatched_house
+0CB9 row blue_door_house
+0CBE row terrace_houses
+0CC3 row white_house
+0CC8 row round_white_house
+0CCD sheet scenery/mediterranean_sea/beach  # the beach of the Mediterranean Sea (stages 14 and 19)
+0CCD row parasol
+0CD2 sheet scenery/mediterranean_sea/village  # the village of the Mediterranean Sea (stages 14 and 19)
+0CD2 row windmill
+0CE1 sheet scenery/mediterranean_sea/ruins  # ruins of the Mediterranean Sea (stages 14 and 19)
+0CE1 row low_wall
+0CE6 row low_wall_2
+0CEB row low_wall_3
+0CF0 sheet scenery/mediterranean_sea/statues  # statues of the Mediterranean Sea (stages 14 and 19)
+0CF0 row caryatids
+0CF5 row lion
+0CFA row warrior
+0CFF row centaur
+0D04 row robed_figure
+0D09 sheet scenery/mediterranean_sea/ruins  # ruins of the Mediterranean Sea (stages 14 and 19)
+0D09 row broken_column
+0D0E row step
+0D13 row column
+0D18 sheet scenery/forks/branch_gantries  # the gantries over each branch after a fork, by stage
+0D18 row left_branch_truss_pre_stage
+0D1D row left_branch_truss_stage_1
+0D22 row left_branch_truss_stage_2
+0D27 row left_branch_truss_stage_3
+0D2C row left_branch_truss_stage_4
+0D31 row right_branch_frame_pre_stage
+0D36 row right_branch_frame_stage_1
+0D3B row right_branch_frame_stage_2
+0D40 row right_branch_frame_stage_3
+0D45 row right_branch_frame_stage_4
+0D4A sheet scenery/south_america/jungle  # the jungle of South America (stage 3)
+0D4A row river_foam
+0D4F row jungle_canopy
+0D54 row big_jungle_tree
+0D59 row mossy_trunk
+0D5E row cycad
+0D63 row jungle_trees
+0D68 row undergrowth
+0D6D row undergrowth_2
+0D72 row undergrowth_3
+0D77 sheet scenery/south_america/ruins  # ruins of South America (stage 3)
+0D77 row stone_ruin
+0D7C row ruined_wall
+0D81 row stone_steps
+0D86 row tree_stump
+0D8B row fallen_log
+0D90 row fallen_logs
+0D95 sheet scenery/south_america/birds  # birds of South America (stage 3)
+0D95 row flamingos
+0D9A row condor
+0D9B row condor_2
+0D9C row scarlet_birds
+0DB0 sheet scenery/san_francisco/houses  # houses of San Francisco (stage 2)
+0DB0 row victorian_house_yellow
+0DB5 row victorian_house_blue
+0DBA row victorian_house_pink
+0DBF sheet unused/scenery/san_francisco  # scenery of San Francisco (stage 2) no animation shows
+0DBF row victorian_house_brick
+0DC4 sheet scenery/san_francisco/street  # the street of San Francisco (stage 2)
+0DC4 row green_posts
+0DC9 row flower_bed
+0DCE row wires_and_posts
+0DD3 row blank
+0DD8 row red_marker
+0DDD sheet scenery/start/start_line  # the start line's stands and crowd of the start (stage 0)
+0DDD row spectators
+0DE2 row spectators_2
+0DE7 row spectators_3
+0DEC row grandstand
+0DF6 sheet scenery/start/banners  # banners of the start (stage 0)
+0DF6 row lets_drive_around_the_world_banner
+0DFB row around_the_world_race_banner
+0E00 row outrunners_banner
+0E05 sheet scenery/start/trees  # trees of the start (stage 0)
+0E05 row palm_trees
+0E0A row palm_trees_2
+0E0F row palm_bush
+0E14 sheet scenery/san_francisco/trees  # trees of San Francisco (stage 2)
+0E14 row street_trees
+0E19 sheet scenery/start/park  # the Sonic billboard and the lamp posts of the start (stage 0)
+0E19 row sonic_billboard
+0E1E sheet scenery/start/balloons  # balloons let go at the start of the start (stage 0)
+0E1E row hot_air_balloon
+0E23 sheet scenery/niagara_falls/helicopter  # the helicopter that swoops over the falls of Niagara Falls (stage 4)
+0E23 row helicopter
+0E2D sheet scenery/start/rides  # the rides and circus tents of the start (stage 0)
+0E2D row ferris_wheel
+0E32 row spinning_saucer_ride
+0E37 row carousel
+0E41 row chair_swing_ride
+0E46 row circus_tents
+0E4B sheet scenery/start/roller_coaster  # the roller coaster of the start (stage 0)
+0E4B row roller_coaster_track_3
+0E50 row roller_coaster_track_2
+0E55 row roller_coaster_track
+0E5A row roller_coaster_train
+0E5F sheet scenery/checkpoints/grandstands  # the grandstands at the checkpoints, by stage
+0E5F row grandstand_pre_stage
+0E64 row grandstand_stage_1
+0E69 row grandstand_stage_2
+0E6E row grandstand_stage_3
+0E73 row grandstand_stage_4
+0E78 sheet scenery/forks/fork_signs  # the signs at the forks, by stage
+0E78 row branch_arrow_sign
+0E7D sheet hud/branch_arrow  # the arrow to the branch before a fork
+0E7D row branch_arrow
+0E7E sheet scenery/start/start_line  # the start line's stands and crowd of the start (stage 0)
+0E7E row crowd_stand
+0E8D sheet scenery/hong_kong/buildings  # buildings of Hong Kong (stages 12 and 22)
+0E8D row temple_gate
+0E92 sheet scenery/hong_kong/street  # the street of Hong Kong (stages 12 and 22)
+0E92 row red_pillar
+0E97 sheet scenery/hong_kong/buildings  # buildings of Hong Kong (stages 12 and 22)
+0E97 row dragon_wall
+0E9C row shophouse
+0EA1 row apartment_block
+0EA6 row apartment_block_2
+0EAB row pavilion
+0EB0 row pavilion_2
+0EB5 sheet scenery/hong_kong/shop_signs  # shop signs of Hong Kong (stages 12 and 22)
+0EB5 row red_banner
+0EBA row square_sign
+0EBF row vertical_sign
+0EC4 row tall_sign
+0EC9 sheet scenery/hong_kong/street  # the street of Hong Kong (stages 12 and 22)
+0EC9 row small_sign
+0ECE sheet scenery/hong_kong/goal  # what runs in front of the goal's crowd of Hong Kong (stages 12 and 22)
+0ECE row dragon_dance
+0ED2 sheet scenery/niagara_falls/falls  # the falls and their spray of Niagara Falls (stage 4)
+0ED2 row waterfall
+0ED7 row mist
+0EE1 sheet scenery/common/bridges  # a red bridge's side
+0EE1 row red_bridge_side
+0EE6 sheet scenery/france/buildings  # buildings of France (stages 15 and 18)
+0EE6 row apartment_building
+0EEB row apartment_building_2
+0EF0 sheet scenery/common/buildings  # town houses
+0EF0 row town_houses
+0EF5 sheet scenery/common/trees  # trees of many stages
+0EF5 row plane_tree
+0EFA row tree_line
+0EFF sheet scenery/france/monuments  # monuments of France (stages 15 and 18)
+0EFF row arc_de_triomphe
+0F04 row arc_de_triomphe_relief
+0F09 sheet scenery/france/buildings  # buildings of France (stages 15 and 18)
+0F09 row pompidou_centre
+0F0E row opera_house
+0F13 sheet scenery/france/monuments  # monuments of France (stages 15 and 18)
+0F13 row pantheon
+0F18 row statues
+0F1D row rostral_columns
+0F22 row louvre_pyramid
+0F27 row fountain
+0F2C row notre_dame
+0F31 sheet scenery/pacific_ocean/bridge  # the bridge of the Pacific Ocean crossway bridge (stage 6)
+0F31 row bridge_lamp
+0F36 row sea_spray
+0F3B row bridge_rail
+0F40 row bridge_deck
+0F45 sheet unused/scenery/pacific_ocean  # scenery of the Pacific Ocean crossway bridge (stage 6) no animation shows
+0F45 row bridge_deck_2
+0F4A sheet scenery/atlantic_ocean/tunnel  # the tunnel of the Atlantic Ocean undersea tunnel (stages 8 and 28)
+0F4A row tunnel_entrance
+0F4F row tunnel_wall
+0F54 row tunnel_lights
+0F59 row rocky_portal
+0F5E row tunnel_portal
+0F63 sheet unused/scenery/atlantic_ocean  # scenery of the Atlantic Ocean undersea tunnel (stages 8 and 28) no animation shows
+0F63 row tunnel_arch
+0F68 row tunnel_ribs
+0F6D sheet scenery/atlantic_ocean/shipwreck  # a shipwreck of the Atlantic Ocean undersea tunnel (stages 8 and 28)
+0F6D row hull
+0F72 row mast
+0F77 row bow
+0F7C sheet scenery/atlantic_ocean/sea_bed  # the sea bed of the Atlantic Ocean undersea tunnel (stages 8 and 28)
+0F7C row coral
+0F81 row coral_2
+0F86 row coral_3
+0F8B row coral_4
+0F90 row kelp
+0F95 row kelp_2
+0F9A sheet scenery/atlantic_ocean/sea_life  # sea life of the Atlantic Ocean undersea tunnel (stages 8 and 28)
+0F9A row swordfish
+0F9F row fish_school
+0FA4 row shark
+0FA9 row fish_overhead_2
+0FAE row fish_overhead
+0FB3 sheet scenery/atlantic_ocean/goal  # what runs in front of the goal's crowd of the Atlantic Ocean undersea tunnel (stages 8 and 28)
+0FB3 row orca
+0FB9 sheet car_select/entry_countdown  # the entry countdown's digits
+0FB9 row entry_countdown_digits
+0FC3 sheet hud/race_end  # GAME OVER, Congratulations, Winner, Loser and the places
+0FC3 row congratulations
+0FC4 row winner
+0FC5 row loser
+0FC6 sheet attract/demo_captions  # the captions of the attract mode's demo
+0FC6 row pointing_hand
+0FC7 row car_radio
+0FC8 row pointing_hand
+0FC9 sheet unused/scenery/san_francisco  # scenery of San Francisco (stage 2) no animation shows
+0FC9 row cable_car
+0FCA sheet hud/time_digits  # the time's digits
+0FCA row time_digits
+0FD4 sheet hud/place_number  # the place in the race
+0FD4 row place_number
+0FDC sheet hud/place_count  # the count of places
+0FDC row place_count
+0FE4 sheet hud/gear_indicator  # the gear indicator: AUTO and gears 1-5
+0FE4 row gear_auto
+0FE5 row gear_1
+0FE7 row gear_2
+0FEA row gear_3
+0FEE row gear_4
+0FF3 row gear_5
+0FF9 sheet hud/rev_meter  # the rev meter
+0FF9 row rev_meter
+1019 sheet hud/speedometer  # the speed's digits and units
+1019 row speed_unit_kmh
+101A row speed_unit_mph
+101B row speed_digits
+1025 sheet scenery/common/trees  # trees of many stages
+1025 row round_tree
+102A row leafy_tree
+102F sheet scenery/egypt/plants  # plants of Egypt (stages 13 and 20)
+102F row palm_silhouette
+1034 row palm_silhouette_2
+1039 sheet scenery/common/trees  # trees of many stages
+1039 row palm_tree
+103E row broad_tree
+1043 sheet scenery/common/grass  # grass verges
+1043 row grass_verge
+1048 sheet scenery/common/sky  # a blimp and a globe balloon
+1048 row blimp
+104D sheet scenery/japan/backdrop  # the landmark on the horizon of Japan (stages 11 and 23)
+104D row castle_on_hill
+104F sheet scenery/japan/trees  # trees of Japan (stages 11 and 23)
+104F row pine
+1054 row pine_2
+1059 row pine_3
+105E sheet unused/scenery/japan  # scenery of Japan (stages 11 and 23) no animation shows
+105E row pine_4
+1063 sheet scenery/japan/buildings  # buildings of Japan (stages 11 and 23)
+1063 row castle_wall
+1068 row castle_keep
+106D sheet scenery/japan/people  # people by the road of Japan (stages 11 and 23)
+106D row geishas
+1072 row banner_cheerers
+107C sheet scenery/japan/buildings  # buildings of Japan (stages 11 and 23)
+107C row temple_hall
+1081 sheet scenery/japan/street  # the street of Japan (stages 11 and 23)
+1081 row paper_lantern
+1086 row torii_gate
+108B sheet scenery/china/backdrop  # the landmark on the horizon of China (stages 10 and 24)
+108B row tiananmen
+108E sheet scenery/china/park  # the park of China (stages 10 and 24)
+108E row lamp_posts
+1093 row stone_lion
+1098 row marble_balustrade
+109D row hedge
+10A2 sheet scenery/china/karst_hills  # karst hills of China (stages 10 and 24)
+10A2 row karst_peak
+10A7 row karst_hills_with_pagoda
+10AC row karst_hills_with_temple
+10B1 sheet traffic/cyclists  # the cyclists of China
+10B1 row cyclist
+10CF sheet scenery/china/people  # people by the road of China (stages 10 and 24)
+10CF row costumed_crowd
+10D9 row warrior_dancers
+10DE row pandas
+10E8 sheet scenery/kenya/trees  # trees of Kenya (stage 30)
+10E8 row acacia
+10ED row acacia_2
+10F2 row acacia_3
+10F7 sheet unused/scenery/goal_parades  # a green dragon no animation shows
+10F7 row green_dragon
+10FC sheet scenery/kenya/animals  # animals of Kenya (stage 30)
+10FC row hippo
+1103 row rhino
+1108 row giraffes
+110D sheet scenery/kenya/people  # people by the road of Kenya (stage 30)
+110D row maasai_dancers
+1117 sheet traffic/animals  # the elephants and ostriches of Kenya
+1117 row elephant
+1123 sheet scenery/kenya/animals  # animals of Kenya (stage 30)
+1123 row zebra
+114B sheet scenery/switzerland/houses  # houses of Switzerland (stages 9 and 27)
+114B row chalet
+1150 sheet scenery/spain/gardens  # flower beds of Spain (stages 7 and 29)
+1150 row flower_bed
+1155 sheet scenery/mediterranean_sea/backdrop  # the landmark on the horizon of the Mediterranean Sea (stages 14 and 19)
+1155 row acropolis
+1157 sheet scenery/grand_canyon/rocks  # rocks of the Grand Canyon (stage 1)
+1157 row grey_cliff
+115C row grey_cliff_2
+1161 row grey_cliff_3
+1166 row red_rock_overhang
+116B row red_rock_arch
+1170 row rock_shadow
+1175 row red_rock_butte
+117A row red_rock_ledge
+117F row red_rock_ledge_2
+1184 sheet unused/scenery/grand_canyon  # scenery of the Grand Canyon (stage 1) no animation shows
+1184 row ranch_fence
+1189 row grey_fence
+118E sheet scenery/grand_canyon/plants  # plants of the Grand Canyon (stage 1)
+118E row cactus_group
+1193 row saguaro_cactus
+1198 sheet traffic/wagons  # the covered wagons of the Grand Canyon and the reindeer sleighs
+1198 row covered_wagon
+119C row horse_rider
+11A0 sheet scenery/germany/castles  # castles and bridges of Germany (stages 16 and 17)
+11A0 row stone_bridge
+11A5 sheet scenery/common/harbour  # harbour skylines, surf and boats
+11A5 row rigging
+11AF sheet scenery/australia/sydney  # Sydney of Australia (stage 21)
+11AF row skyscrapers
+11B4 sheet scenery/common/harbour  # harbour skylines, surf and boats
+11B4 row surf_on_quay
+11B9 row skyline_surf
+11BE sheet scenery/australia/harbour  # the harbour of Australia (stage 21)
+11BE row marina
+11C3 row wharf
+11C8 row water
+11CD row ferry
+11D2 sheet scenery/common/harbour  # harbour skylines, surf and boats
+11D2 row motorboat
+11D7 sheet scenery/australia/harbour  # the harbour of Australia (stage 21)
+11D7 row sailboat
+11DC sheet scenery/australia/beach  # the beach of Australia (stage 21)
+11DC row wave
+11E1 row wave_2
+11E6 row big_wave
+11EB sheet scenery/australia/outback  # the outback of Australia (stage 21)
+11EB row kangaroo_sign
+11F0 sheet scenery/australia/kangaroos  # kangaroos of Australia (stage 21)
+11F0 row kangaroo
+11F5 row kangaroo_hopping
+1218 sheet scenery/spain/buildings  # buildings of Spain (stages 7 and 29)
+1218 row tiled_roof_house
+121D row bell_tower
+1222 sheet scenery/common/sea  # surf
+1222 row surf
+1227 row surf_2
+122C sheet attract/coin_prompts  # the big messages of the coin prompts
+122C row coin_prompt_message
+1233 row coin_prompt_message_2
+123D row coin_prompt_message_3
+1246 sheet effects/sprays  # what the wheels throw up: smoke, dust, water, grass, snow
+1246 row smoke_cloud
+124B row smoke_cloud_2
+1250 row smoke_cloud_3
+1255 row smoke_cloud_4
+125A row water_spray
+1264 sheet scenery/common/crowds  # crowds
+1264 row cheering_people
+1282 sheet scenery/france/street  # the street of France (stages 15 and 18)
+1282 row lamp_posts
+1287 sheet scenery/niagara_falls/falls  # the falls and their spray of Niagara Falls (stage 4)
+1287 row falls_spray
+1289 row falls_spray_2
+128B row falls_spray_3
+128D row falls_spray_4
+128F sheet scenery/switzerland/farm  # the farm and its animals of Switzerland (stages 9 and 27)
+128F row signpost
+1294 row wooden_fence
+1299 sheet scenery/egypt/camels  # camels crossing the road of Egypt (stages 13 and 20)
+1299 row camel_walking
+12B7 sheet hud/credit_display  # the digits of the coins and credits
+12B7 row coin_digits
+12C1 row coins_per_credit_digits
+12CB sheet unused/pennants/pennants  # pennants no animation shows
+12CB row pennant_sand
+12CC row pennant_tan
+12CD row pennant_brown
+12CE row pennant_dark_brown
+12CF row pennant_plum
+12D0 row pennant_black
+12D1 row pennant_white
+12D2 row pennant_white_2
+12D3 sheet car_select/choice_flag  # the flag over each player's choice
+12D3 row choice_flag
+12D4 row choice_flag_plain
+12D5 sheet hud/car_number_tags  # the number tag over each rival car (and its flag and board)
+12D5 row tag_1
+12D6 row tag_2
+12D7 row tag_3
+12D8 row tag_4
+12D9 row tag_5
+12DA row tag_6
+12DB row tag_7
+12DC row tag_8
+12DF sheet scenery/common/road_signs  # the bend signs
+12DF row left_bend_sign
+12E4 row right_bend_sign
+12E9 row s_bend_sign
+12EE row s_bend_sign_2
+12F3 sheet effects/sprays  # what the wheels throw up: smoke, dust, water, grass, snow
+12F3 row sand_spray
+12F7 row splash
+12FD row wave_splash
+1304 row grass_spray
+1308 sheet scenery/switzerland/plants  # plants of Switzerland (stages 9 and 27)
+1308 row bushes
+130D sheet scenery/switzerland/rocks  # rocks of Switzerland (stages 9 and 27)
+130D row boulder
+1312 sheet scenery/switzerland/farm  # the farm and its animals of Switzerland (stages 9 and 27)
+1312 row cow
+1317 sheet unused/scenery/switzerland  # scenery of Switzerland (stages 9 and 27) no animation shows
+1317 row chalet_2
+131C sheet scenery/switzerland/people  # people by the road of Switzerland (stages 9 and 27)
+131C row alphorn_players
+1321 row alphorn_players_2
+1326 row flag_wavers
+1330 sheet scenery/switzerland/farm  # the farm and its animals of Switzerland (stages 9 and 27)
+1330 row cow_herd
+1335 sheet unused/scenery/switzerland  # scenery of Switzerland (stages 9 and 27) no animation shows
+1335 row farmhouse
+133A sheet road/fork_branch  # the branch's piece of road at a fork
+133A row fork_branch_road
+133B sheet people/flagman  # the man waving a chequered flag at the start, the forks and the goals
+133B row flagman_standing
+1340 row flagman_waving
+1386 sheet scenery/start/start_line  # the start line's stands and crowd of the start (stage 0)
+1386 row cameramen
+138C sheet scenery/hawaii/beach  # the beach of Hawaii (stage 5)
+138C row windsurfer
+1391 sheet scenery/common/beach  # beach palms
+1391 row beach_palms
+1396 sheet scenery/hawaii/buildings  # buildings of Hawaii (stage 5)
+1396 row kamehameha_statue
+139B row colonial_palace
+13A0 row colonial_palace_2
+13A5 row garden_wall
+13AC sheet scenery/start/start_gate  # the START banner and its posts of the start (stage 0)
+13AC row start_post_left
+13AD row start_post_right
+13AE sheet effects/sprays  # what the wheels throw up: smoke, dust, water, grass, snow
+13AE row snow_spray
+13B2 row dirt_spray
+13B6 row petal_spray
+13BB sheet scenery/common/trees  # trees of many stages
+13BB row conifers
+13C0 sheet unused/scenery/germany  # scenery of Germany (stages 16 and 17) no animation shows
+13C0 row snowy_conifers
+13C5 sheet scenery/grand_canyon/plants  # plants of the Grand Canyon (stage 1)
+13C5 row scrub
+13CA row scrub_2
+13CF row scrub_3
+13D4 sheet scenery/start/park  # the Sonic billboard and the lamp posts of the start (stage 0)
+13D4 row lamp_post
+13D9 sheet scenery/common/crowds  # crowds
+13D9 row crowd
+13E3 sheet unused/scenery/pacific_ocean  # scenery of the Pacific Ocean crossway bridge (stage 6) no animation shows
+13E3 row embankment
+13E4 sheet unused/scenery/embankment_detail  # an 8-bit piece of an embankment no animation shows
+13E4 row embankment_detail
+13E5 sheet unused/scenery/pacific_ocean  # scenery of the Pacific Ocean crossway bridge (stage 6) no animation shows
+13E5 row embankment
+13E6 sheet scenery/spain/buildings  # buildings of Spain (stages 7 and 29)
+13E6 row casa_mila
+13EB sheet scenery/spain/park_guell  # Park Guell of Spain (stages 7 and 29)
+13EB row wavy_wall
+13F0 row arched_wall
+13F5 row mosaic_bench
+13FA row mosaic_pavilion
+13FF sheet scenery/spain/buildings  # buildings of Spain (stages 7 and 29)
+13FF row sagrada_familia_spire
+1404 sheet scenery/spain/goal  # what runs in front of the goal's crowd of Spain (stages 7 and 29)
+1404 row bull
+140A row matador_cape
+141A sheet scenery/start/balloons  # balloons let go at the start of the start (stage 0)
+141A row balloons
+141F sheet hud/messages  # CRASH, Ouch!, Ready, Go!, EXTEND TIME
+141F row crash
+1423 sheet effects/sprays  # what the wheels throw up: smoke, dust, water, grass, snow
+1423 row gravel_spray
+1427 sheet scenery/switzerland/rocks  # rocks of Switzerland (stages 9 and 27)
+1427 row snowy_rock
+142C row grey_rock
+1431 sheet hud/messages  # CRASH, Ouch!, Ready, Go!, EXTEND TIME
+1431 row ouch
+1435 sheet scenery/mediterranean_sea/ruins  # ruins of the Mediterranean Sea (stages 14 and 19)
+1435 row temple_ruin
+143A sheet scenery/germany/backdrop  # the landmark on the horizon of Germany (stages 16 and 17)
+143A row castle_forest
+143D sheet scenery/germany/castles  # castles and bridges of Germany (stages 16 and 17)
+143D row castle_ruin
+1442 row round_towers
+1447 sheet scenery/germany/town  # the town of Germany (stages 16 and 17)
+1447 row half_timbered_house
+144C sheet scenery/switzerland/farm  # the farm and its animals of Switzerland (stages 9 and 27)
+144C row haymakers
+1451 sheet scenery/germany/people  # people by the road of Germany (stages 16 and 17)
+1451 row bavarian_dancers
+1456 sheet scenery/germany/town  # the town of Germany (stages 16 and 17)
+1456 row danke_sega_poster
+145B sheet scenery/russia/kremlin  # the Kremlin of Russia (stage 25)
+145B row kremlin_wall
+1460 row spasskaya_tower
+1465 row towers
+146A row green_roofed_tower
+146F row white_tower
+1474 sheet scenery/russia/trees  # trees of Russia (stage 25)
+1474 row bare_tree
+1488 sheet scenery/russia/sky  # the sky of Russia (stage 25)
+1488 row cloud_band
+148D row cloud_band_2
+1492 row cloud_band_3
+1497 sheet scenery/russia/people  # people by the road of Russia (stage 25)
+1497 row placard_crowd
+14A1 row cossack_dancers
+14AB sheet scenery/russia/backdrop  # the landmark on the horizon of Russia (stage 25)
+14AB row kremlin_backdrop
+14AE sheet scenery/northern_europe/houses  # houses of Northern Europe (stage 26)
+14AE row blue_house
+14B3 row red_houses
+14B8 sheet scenery/northern_europe/aurora  # the northern lights of Northern Europe (stage 26)
+14B8 row northern_lights
+14BE row northern_lights_2
+14C4 row northern_lights_3
+14CA row northern_lights_4
+14D0 sheet scenery/northern_europe/santa  # Santa's sleigh and reindeer of Northern Europe (stage 26)
+14D0 row sleigh
+14DF row reindeer
+14F3 sheet unused/scenery/checkpoints  # a red CHECK POINT banner no animation shows
+14F3 row check_point_banner_red
+14FD sheet scenery/checkpoints/checkpoint_gate  # the light towers, scaffolds and line of a checkpoint
+14FD row light_tower
+1502 sheet traffic/trams  # San Francisco's cable car and Hong Kong's tram
+1502 row cable_car
+1514 sheet traffic/sedan  # the traffic's sedan
+1514 row sedan
+1526 sheet traffic/trams  # San Francisco's cable car and Hong Kong's tram
+1526 row double_decker_tram
+1538 sheet traffic/wagons  # the covered wagons of the Grand Canyon and the reindeer sleighs
+1538 row reindeer_sleigh
+153C row reindeer
+1541 sheet traffic/trains  # the train of Russia
+1541 row locomotive
+1547 row carriage
+154D sheet unused/kanji_text_viewer/kanji_font  # kanji for the unused text viewer
+154D row kanji_font
+1580 sheet traffic/trucks  # the traffic's trucks
+1580 row tanker
+1592 sheet unused/scenery/tanker_truck  # a tanker truck's views no animation shows
+1592 row tanker_truck_side
+1593 sheet scenery/germany/tanker_truck  # the tanker truck on the bridge of Germany (stages 16 and 17)
+1593 row tanker_truck
+1594 sheet unused/scenery/tanker_truck  # a tanker truck's views no animation shows
+1594 row tanker_truck_three_quarter
+1595 row tanker_truck_front
+1596 sheet traffic/trucks  # the traffic's trucks
+1596 row pickup_truck
+15A8 row camper_truck
+15BA sheet attract/car_pictures/road_monster  # the attract mode's picture of ROAD MONSTER, the pink car (model 5)
+15BA row picture
+15C2 sheet attract/car_pictures/wild_chaser  # the attract mode's picture of WILD CHASER, the green truck (model 7)
+15C2 row picture
+15CA sheet attract/car_pictures/bad_boy  # the attract mode's picture of BAD BOY, the black car (model 4)
+15CA row picture
+15D2 sheet attract/car_pictures/speed_buster  # the attract mode's picture of SPEED BUSTER, the red car (model 1)
+15D2 row picture
+15DA sheet attract/car_pictures/quick_reactor  # the attract mode's picture of QUICK REACTOR, the orange car (model 6)
+15DA row picture
+15E2 sheet attract/car_pictures/smooth_operator  # the attract mode's picture of SMOOTH OPERATOR, the silver car (model 3)
+15E2 row picture
+15EA sheet attract/car_pictures/easy_handling  # the attract mode's picture of EASY HANDLING, the blue car (model 2)
+15EA row picture
+15F2 sheet attract/car_pictures/mad_power  # the attract mode's picture of MAD POWER, the yellow car (model 0)
+15F2 row picture
+15FA sheet fonts/car_name_font  # the letters of the car names and WELCOME!
+15FA row car_name_font
+1620 sheet unused/japanese_text/japanese_text  # Japanese captions and messages no animation shows
+1620 row demo_caption
+1622 row demo_caption_2
+1624 row demo_caption_3
+1625 sheet attract/demo_captions  # the captions of the attract mode's demo
+1625 row head_to_head
+1626 row player_racing
+1627 sheet cars/wild_chaser/passenger  # WILD CHASER, the green truck (model 7): the passenger by the car's view
+1627 row passenger_height_0_angle_0
+162B row passenger_height_0_angle_1
+162F row passenger_height_0_angle_2
+1633 row passenger_height_0_angle_3
+1637 row passenger_height_0_angle_4
+163B row passenger_height_0_angle_5
+163F row passenger_height_0_angle_6
+1643 row passenger_height_0_angle_7
+1647 row passenger_height_0_angle_1_mirrored
+164B row passenger_height_0_angle_2_mirrored
+164F row passenger_height_0_angle_3_mirrored
+1653 row passenger_height_0_angle_4_mirrored
+1657 row passenger_height_0_angle_5_mirrored
+165B row passenger_height_0_angle_6_mirrored
+165F row passenger_height_0_angle_7_mirrored
+1663 row passenger_height_1_angle_0
+1667 row passenger_height_1_angle_1
+166B row passenger_height_1_angle_2
+166F row passenger_height_1_angle_3
+1673 row passenger_height_1_angle_4
+1677 row passenger_height_1_angle_5
+167B row passenger_height_1_angle_6
+167F row passenger_height_1_angle_7
+1683 row passenger_height_1_angle_1_mirrored
+1687 row passenger_height_1_angle_2_mirrored
+168B row passenger_height_1_angle_3_mirrored
+168F row passenger_height_1_angle_4_mirrored
+1693 row passenger_height_1_angle_5_mirrored
+1697 row passenger_height_1_angle_6_mirrored
+169B row passenger_height_1_angle_7_mirrored
+169F row passenger_height_2_angle_0
+16A3 row passenger_height_2_angle_1
+16A7 row passenger_height_2_angle_2
+16AB row passenger_height_2_angle_3
+16AF row passenger_height_2_angle_4
+16B3 row passenger_height_2_angle_5
+16B7 row passenger_height_2_angle_6
+16BB row passenger_height_2_angle_7
+16BF row passenger_height_2_angle_1_mirrored
+16C3 row passenger_height_2_angle_2_mirrored
+16C7 row passenger_height_2_angle_3_mirrored
+16CB row passenger_height_2_angle_4_mirrored
+16CF row passenger_height_2_angle_5_mirrored
+16D3 row passenger_height_2_angle_6_mirrored
+16D7 row passenger_height_2_angle_7_mirrored
+16DB row passenger_height_3_angle_0
+16DF row passenger_height_3_angle_1
+16E3 row passenger_height_3_angle_2
+16E7 row passenger_height_3_angle_3
+16EB row passenger_height_3_angle_4
+16EF row passenger_height_3_angle_5
+16F3 row passenger_height_3_angle_6
+16F7 row passenger_height_3_angle_7
+16FB row passenger_height_3_angle_1_mirrored
+16FF row passenger_height_3_angle_2_mirrored
+1703 row passenger_height_3_angle_3_mirrored
+1707 row passenger_height_3_angle_4_mirrored
+170B row passenger_height_3_angle_5_mirrored
+170F row passenger_height_3_angle_6_mirrored
+1713 row passenger_height_3_angle_7_mirrored
+1717 row passenger_height_4_angle_0
+171B row passenger_height_4_angle_1
+171F row passenger_height_4_angle_2
+1723 row passenger_height_4_angle_3
+1727 row passenger_height_4_angle_4
+172B row passenger_height_4_angle_5
+172F row passenger_height_4_angle_6
+1733 row passenger_height_4_angle_7
+1737 row passenger_height_4_angle_1_mirrored
+173B row passenger_height_4_angle_2_mirrored
+173F row passenger_height_4_angle_3_mirrored
+1743 row passenger_height_4_angle_4_mirrored
+1747 row passenger_height_4_angle_5_mirrored
+174B row passenger_height_4_angle_6_mirrored
+174F row passenger_height_4_angle_7_mirrored
+1753 row passenger_height_5_angle_0
+1757 row passenger_height_5_angle_1
+175B row passenger_height_5_angle_2
+175F row passenger_height_5_angle_3
+1763 row passenger_height_5_angle_4
+1767 row passenger_height_5_angle_5
+176B row passenger_height_5_angle_6
+176F row passenger_height_5_angle_7
+1773 row passenger_height_5_angle_1_mirrored
+1777 row passenger_height_5_angle_2_mirrored
+177B row passenger_height_5_angle_3_mirrored
+177F row passenger_height_5_angle_4_mirrored
+1783 row passenger_height_5_angle_5_mirrored
+1787 row passenger_height_5_angle_6_mirrored
+178B row passenger_height_5_angle_7_mirrored
+178F row passenger_side_0
+1790 row passenger_side_1
+1791 row passenger_side_2
+1792 row passenger_side_3
+1793 row passenger_side_0_mirrored
+1794 row passenger_side_1_mirrored
+1795 row passenger_side_2_mirrored
+1796 row passenger_side_3_mirrored
+1797 sheet cars/wild_chaser/crash  # WILD CHASER, the green truck (model 7): the riders thrown out in a crash
+1797 row passenger_thrown
+17A2 sheet cars/easy_handling/driver  # EASY HANDLING, the blue car (model 2): the driver by the car's view
+17A2 row driver_height_0_angle_0
+17A3 row driver_height_0_angle_1_mirrored
+17A4 row driver_height_0_angle_2_mirrored
+17A5 row driver_height_0_angle_3_mirrored
+17A6 row driver_height_0_angle_4_mirrored
+17A7 row driver_height_0_angle_5_mirrored
+17A8 row driver_height_0_angle_6_mirrored
+17A9 row driver_height_0_angle_7_mirrored
+17AA row driver_height_0_angle_1
+17AB row driver_height_0_angle_2
+17AC row driver_height_0_angle_3
+17AD row driver_height_0_angle_4
+17AE row driver_height_0_angle_5
+17AF row driver_height_0_angle_6
+17B0 row driver_height_0_angle_7
+17B1 row driver_height_1_angle_0
+17B2 row driver_height_1_angle_1_mirrored
+17B3 row driver_height_1_angle_2_mirrored
+17B4 row driver_height_1_angle_3_mirrored
+17B5 row driver_height_1_angle_4_mirrored
+17B6 row driver_height_1_angle_5_mirrored
+17B7 row driver_height_1_angle_6_mirrored
+17B8 row driver_height_1_angle_7_mirrored
+17B9 row driver_height_1_angle_1
+17BA row driver_height_1_angle_2
+17BB row driver_height_1_angle_3
+17BC row driver_height_1_angle_4
+17BD row driver_height_1_angle_5
+17BE row driver_height_1_angle_6
+17BF row driver_height_1_angle_7
+17C0 row driver_height_2_angle_0
+17C1 row driver_height_2_angle_1_mirrored
+17C2 row driver_height_2_angle_2_mirrored
+17C3 row driver_height_2_angle_3_mirrored
+17C4 row driver_height_2_angle_4_mirrored
+17C5 row driver_height_2_angle_5_mirrored
+17C6 row driver_height_2_angle_6_mirrored
+17C7 row driver_height_2_angle_7_mirrored
+17C8 row driver_height_2_angle_1
+17C9 row driver_height_2_angle_2
+17CA row driver_height_2_angle_3
+17CB row driver_height_2_angle_4
+17CC row driver_height_2_angle_5
+17CD row driver_height_2_angle_6
+17CE row driver_height_2_angle_7
+17CF row driver_height_3_angle_0
+17D0 row driver_height_3_angle_1_mirrored
+17D1 row driver_height_3_angle_2_mirrored
+17D2 row driver_height_3_angle_3_mirrored
+17D3 row driver_height_3_angle_4_mirrored
+17D4 row driver_height_3_angle_5_mirrored
+17D5 row driver_height_3_angle_6_mirrored
+17D6 row driver_height_3_angle_7_mirrored
+17D7 row driver_height_3_angle_1
+17D8 row driver_height_3_angle_2
+17D9 row driver_height_3_angle_3
+17DA row driver_height_3_angle_4
+17DB row driver_height_3_angle_5
+17DC row driver_height_3_angle_6
+17DD row driver_height_3_angle_7
+17DE row driver_height_4_angle_0
+17DF row driver_height_4_angle_1_mirrored
+17E0 row driver_height_4_angle_2_mirrored
+17E1 row driver_height_4_angle_3_mirrored
+17E2 row driver_height_4_angle_4_mirrored
+17E3 row driver_height_4_angle_5_mirrored
+17E4 row driver_height_4_angle_6_mirrored
+17E5 row driver_height_4_angle_7_mirrored
+17E6 row driver_height_4_angle_1
+17E7 row driver_height_4_angle_2
+17E8 row driver_height_4_angle_3
+17E9 row driver_height_4_angle_4
+17EA row driver_height_4_angle_5
+17EB row driver_height_4_angle_6
+17EC row driver_height_4_angle_7
+17ED row driver_height_5_angle_0
+17EE row driver_height_5_angle_1_mirrored
+17EF row driver_height_5_angle_2_mirrored
+17F0 row driver_height_5_angle_3_mirrored
+17F1 row driver_height_5_angle_4_mirrored
+17F2 row driver_height_5_angle_5_mirrored
+17F3 row driver_height_5_angle_6_mirrored
+17F4 row driver_height_5_angle_7_mirrored
+17F5 row driver_height_5_angle_1
+17F6 row driver_height_5_angle_2
+17F7 row driver_height_5_angle_3
+17F8 row driver_height_5_angle_4
+17F9 row driver_height_5_angle_5
+17FA row driver_height_5_angle_6
+17FB row driver_height_5_angle_7
+17FC row driver_height_0_angle_0
+17FE row driver_height_0_angle_1
+1800 row driver_height_0_angle_2
+1802 row driver_height_0_angle_3
+1804 row driver_height_0_angle_4
+1806 row driver_height_0_angle_5
+1808 row driver_height_0_angle_6
+180A row driver_height_0_angle_7
+180C row driver_height_1_angle_0
+180E row driver_height_1_angle_1
+1810 row driver_height_1_angle_2
+1812 row driver_height_1_angle_3
+1814 row driver_height_1_angle_4
+1816 row driver_height_1_angle_5
+1818 row driver_height_1_angle_6
+181A row driver_height_1_angle_7
+181C row driver_height_2_angle_0
+181E row driver_height_2_angle_1
+1820 row driver_height_2_angle_2
+1822 row driver_height_2_angle_3
+1824 row driver_height_2_angle_4
+1826 row driver_height_2_angle_5
+1828 row driver_height_2_angle_6
+182A row driver_height_2_angle_7
+182C row driver_height_3_angle_0
+182E row driver_height_3_angle_1
+1830 row driver_height_3_angle_2
+1832 row driver_height_3_angle_3
+1834 row driver_height_3_angle_4
+1836 row driver_height_3_angle_5
+1838 row driver_height_3_angle_6
+183A row driver_height_3_angle_7
+183C row driver_height_4_angle_0
+183E row driver_height_4_angle_1
+1840 row driver_height_4_angle_2
+1842 row driver_height_4_angle_3
+1844 row driver_height_4_angle_4
+1846 row driver_height_4_angle_5
+1848 row driver_height_4_angle_6
+184A row driver_height_4_angle_7
+184C row driver_height_5_angle_0
+184E row driver_height_5_angle_1
+1850 row driver_height_5_angle_2
+1852 row driver_height_5_angle_3
+1854 row driver_height_5_angle_4
+1856 row driver_height_5_angle_5
+1858 row driver_height_5_angle_6
+185A row driver_height_5_angle_7
+185C row driver_height_0_angle_1_mirrored
+185E row driver_height_0_angle_2_mirrored
+1860 row driver_height_0_angle_3_mirrored
+1862 row driver_height_0_angle_4_mirrored
+1864 row driver_height_0_angle_5_mirrored
+1866 row driver_height_0_angle_6_mirrored
+1868 row driver_height_0_angle_7_mirrored
+186A row driver_height_1_angle_1_mirrored
+186C row driver_height_1_angle_2_mirrored
+186E row driver_height_1_angle_3_mirrored
+1870 row driver_height_1_angle_4_mirrored
+1872 row driver_height_1_angle_5_mirrored
+1874 row driver_height_1_angle_6_mirrored
+1876 row driver_height_1_angle_7_mirrored
+1878 row driver_height_2_angle_1_mirrored
+187A row driver_height_2_angle_2_mirrored
+187C row driver_height_2_angle_3_mirrored
+187E row driver_height_2_angle_4_mirrored
+1880 row driver_height_2_angle_5_mirrored
+1882 row driver_height_2_angle_6_mirrored
+1884 row driver_height_2_angle_7_mirrored
+1886 row driver_height_3_angle_1_mirrored
+1888 row driver_height_3_angle_2_mirrored
+188A row driver_height_3_angle_3_mirrored
+188C row driver_height_3_angle_4_mirrored
+188E row driver_height_3_angle_5_mirrored
+1890 row driver_height_3_angle_6_mirrored
+1892 row driver_height_3_angle_7_mirrored
+1894 row driver_height_4_angle_1_mirrored
+1896 row driver_height_4_angle_2_mirrored
+1898 row driver_height_4_angle_3_mirrored
+189A row driver_height_4_angle_4_mirrored
+189C row driver_height_4_angle_5_mirrored
+189E row driver_height_4_angle_6_mirrored
+18A0 row driver_height_4_angle_7_mirrored
+18A2 row driver_height_5_angle_1_mirrored
+18A4 row driver_height_5_angle_2_mirrored
+18A6 row driver_height_5_angle_3_mirrored
+18A8 row driver_height_5_angle_4_mirrored
+18AA row driver_height_5_angle_5_mirrored
+18AC row driver_height_5_angle_6_mirrored
+18AE row driver_height_5_angle_7_mirrored
+18B0 row driver_side_0
+18B1 row driver_side_1
+18B2 row driver_side_2
+18B3 row driver_side_3
+18B4 row driver_side_0_mirrored
+18B5 row driver_side_1_mirrored
+18B6 row driver_side_2_mirrored
+18B7 row driver_side_3_mirrored
+18B8 sheet cars/easy_handling/crash  # EASY HANDLING, the blue car (model 2): the riders thrown out in a crash
+18B8 row driver_thrown
+18BD sheet cars/easy_handling/passenger  # EASY HANDLING, the blue car (model 2): the passenger by the car's view
+18BD row passenger_height_0_angle_0
+18C0 row passenger_height_0_angle_1
+18C3 row passenger_height_0_angle_2
+18C6 row passenger_height_0_angle_3
+18C9 row passenger_height_0_angle_4
+18CC row passenger_height_0_angle_5
+18CF row passenger_height_0_angle_6
+18D2 row passenger_height_0_angle_7
+18D5 row passenger_height_0_angle_1_mirrored
+18D8 row passenger_height_0_angle_2_mirrored
+18DB row passenger_height_0_angle_3_mirrored
+18DE row passenger_height_0_angle_4_mirrored
+18E1 row passenger_height_0_angle_5_mirrored
+18E4 row passenger_height_0_angle_6_mirrored
+18E7 row passenger_height_0_angle_7_mirrored
+18EA row passenger_height_1_angle_0
+18ED row passenger_height_1_angle_1
+18F0 row passenger_height_1_angle_2
+18F3 row passenger_height_1_angle_3
+18F6 row passenger_height_1_angle_4
+18F9 row passenger_height_1_angle_5
+18FC row passenger_height_1_angle_6
+18FF row passenger_height_1_angle_7
+1902 row passenger_height_1_angle_1_mirrored
+1905 row passenger_height_1_angle_2_mirrored
+1908 row passenger_height_1_angle_3_mirrored
+190B row passenger_height_1_angle_4_mirrored
+190E row passenger_height_1_angle_5_mirrored
+1911 row passenger_height_1_angle_6_mirrored
+1914 row passenger_height_1_angle_7_mirrored
+1917 row passenger_height_2_angle_0
+191A row passenger_height_2_angle_1
+191D row passenger_height_2_angle_2
+1920 row passenger_height_2_angle_3
+1923 row passenger_height_2_angle_4
+1926 row passenger_height_2_angle_5
+1929 row passenger_height_2_angle_6
+192C row passenger_height_2_angle_7
+192F row passenger_height_2_angle_1_mirrored
+1932 row passenger_height_2_angle_2_mirrored
+1935 row passenger_height_2_angle_3_mirrored
+1938 row passenger_height_2_angle_4_mirrored
+193B row passenger_height_2_angle_5_mirrored
+193E row passenger_height_2_angle_6_mirrored
+1941 row passenger_height_2_angle_7_mirrored
+1944 row passenger_height_3_angle_0
+1947 row passenger_height_3_angle_1
+194A row passenger_height_3_angle_2
+194D row passenger_height_3_angle_3
+1950 row passenger_height_3_angle_4
+1953 row passenger_height_3_angle_5
+1956 row passenger_height_3_angle_6
+1959 row passenger_height_3_angle_7
+195C row passenger_height_3_angle_1_mirrored
+195F row passenger_height_3_angle_2_mirrored
+1962 row passenger_height_3_angle_3_mirrored
+1965 row passenger_height_3_angle_4_mirrored
+1968 row passenger_height_3_angle_5_mirrored
+196B row passenger_height_3_angle_6_mirrored
+196E row passenger_height_3_angle_7_mirrored
+1971 row passenger_height_4_angle_0
+1974 row passenger_height_4_angle_1
+1977 row passenger_height_4_angle_2
+197A row passenger_height_4_angle_3
+197D row passenger_height_4_angle_4
+1980 row passenger_height_4_angle_5
+1983 row passenger_height_4_angle_6
+1986 row passenger_height_4_angle_7
+1989 row passenger_height_4_angle_1_mirrored
+198C row passenger_height_4_angle_2_mirrored
+198F row passenger_height_4_angle_3_mirrored
+1992 row passenger_height_4_angle_4_mirrored
+1995 row passenger_height_4_angle_5_mirrored
+1998 row passenger_height_4_angle_6_mirrored
+199B row passenger_height_4_angle_7_mirrored
+199E row passenger_height_5_angle_0
+19A1 row passenger_height_5_angle_1
+19A4 row passenger_height_5_angle_2
+19A7 row passenger_height_5_angle_3
+19AA row passenger_height_5_angle_4
+19AD row passenger_height_5_angle_5
+19B0 row passenger_height_5_angle_6
+19B3 row passenger_height_5_angle_7
+19B6 row passenger_height_5_angle_1_mirrored
+19B9 row passenger_height_5_angle_2_mirrored
+19BC row passenger_height_5_angle_3_mirrored
+19BF row passenger_height_5_angle_4_mirrored
+19C2 row passenger_height_5_angle_5_mirrored
+19C5 row passenger_height_5_angle_6_mirrored
+19C8 row passenger_height_5_angle_7_mirrored
+19CB row passenger_side_0
+19CC row passenger_side_1
+19CD row passenger_side_2
+19CE row passenger_side_3
+19CF row passenger_side_3_mirrored
+19D0 row passenger_side_2_mirrored
+19D1 row passenger_side_1_mirrored
+19D2 row passenger_side_0_mirrored
+19D3 sheet cars/easy_handling/crash  # EASY HANDLING, the blue car (model 2): the riders thrown out in a crash
+19D3 row passenger_thrown
+19D8 sheet cars/bad_boy/passenger  # BAD BOY, the black car (model 4): the passenger by the car's view
+19D8 row passenger_height_0_angle_0
+19DD row passenger_height_0_angle_1
+19E2 row passenger_height_0_angle_2
+19E7 row passenger_height_0_angle_3
+19EC row passenger_height_0_angle_4
+19F1 row passenger_height_0_angle_5
+19F6 row passenger_height_0_angle_6
+19FB row passenger_height_0_angle_7
+1A00 row passenger_height_0_angle_1_mirrored
+1A05 row passenger_height_0_angle_2_mirrored
+1A0A row passenger_height_0_angle_3_mirrored
+1A0F row passenger_height_0_angle_4_mirrored
+1A14 row passenger_height_0_angle_5_mirrored
+1A19 row passenger_height_0_angle_6_mirrored
+1A1E row passenger_height_0_angle_7_mirrored
+1A23 row passenger_height_1_angle_0
+1A28 row passenger_height_1_angle_1
+1A2D row passenger_height_1_angle_2
+1A32 row passenger_height_1_angle_3
+1A37 row passenger_height_1_angle_4
+1A3C row passenger_height_1_angle_5
+1A41 row passenger_height_1_angle_6
+1A46 row passenger_height_1_angle_7
+1A4B row passenger_height_1_angle_1_mirrored
+1A50 row passenger_height_1_angle_2_mirrored
+1A55 row passenger_height_1_angle_3_mirrored
+1A5A row passenger_height_1_angle_4_mirrored
+1A5F row passenger_height_1_angle_5_mirrored
+1A64 row passenger_height_1_angle_6_mirrored
+1A69 row passenger_height_1_angle_7_mirrored
+1A6E row passenger_height_2_angle_0
+1A73 row passenger_height_2_angle_1
+1A78 row passenger_height_2_angle_2
+1A7D row passenger_height_2_angle_3
+1A82 row passenger_height_2_angle_4
+1A87 row passenger_height_2_angle_5
+1A8C row passenger_height_2_angle_6
+1A91 row passenger_height_2_angle_7
+1A96 row passenger_height_2_angle_1_mirrored
+1A9B row passenger_height_2_angle_2_mirrored
+1AA0 row passenger_height_2_angle_3_mirrored
+1AA5 row passenger_height_2_angle_4_mirrored
+1AAA row passenger_height_2_angle_5_mirrored
+1AAF row passenger_height_2_angle_6_mirrored
+1AB4 row passenger_height_2_angle_7_mirrored
+1AB9 row passenger_height_3_angle_0
+1ABE row passenger_height_3_angle_1
+1AC3 row passenger_height_3_angle_2
+1AC8 row passenger_height_3_angle_3
+1ACD row passenger_height_3_angle_4
+1AD2 row passenger_height_3_angle_5
+1AD7 row passenger_height_3_angle_6
+1ADC row passenger_height_3_angle_7
+1AE1 row passenger_height_3_angle_1_mirrored
+1AE6 row passenger_height_3_angle_2_mirrored
+1AEB row passenger_height_3_angle_3_mirrored
+1AF0 row passenger_height_3_angle_4_mirrored
+1AF5 row passenger_height_3_angle_5_mirrored
+1AFA row passenger_height_3_angle_6_mirrored
+1AFF row passenger_height_3_angle_7_mirrored
+1B04 row passenger_height_4_angle_0
+1B09 row passenger_height_4_angle_1
+1B0E row passenger_height_4_angle_2
+1B13 row passenger_height_4_angle_3
+1B18 row passenger_height_4_angle_4
+1B1D row passenger_height_4_angle_5
+1B22 row passenger_height_4_angle_6
+1B27 row passenger_height_4_angle_7
+1B2C row passenger_height_4_angle_1_mirrored
+1B31 row passenger_height_4_angle_2_mirrored
+1B36 row passenger_height_4_angle_3_mirrored
+1B3B row passenger_height_4_angle_4_mirrored
+1B40 row passenger_height_4_angle_5_mirrored
+1B45 row passenger_height_4_angle_6_mirrored
+1B4A row passenger_height_4_angle_7_mirrored
+1B4F row passenger_height_5_angle_0
+1B54 row passenger_height_5_angle_1
+1B59 row passenger_height_5_angle_2
+1B5E row passenger_height_5_angle_3
+1B63 row passenger_height_5_angle_4
+1B68 row passenger_height_5_angle_5
+1B6D row passenger_height_5_angle_6
+1B72 row passenger_height_5_angle_7
+1B77 row passenger_height_5_angle_1_mirrored
+1B7C row passenger_height_5_angle_2_mirrored
+1B81 row passenger_height_5_angle_3_mirrored
+1B86 row passenger_height_5_angle_4_mirrored
+1B8B row passenger_height_5_angle_5_mirrored
+1B90 row passenger_height_5_angle_6_mirrored
+1B95 row passenger_height_5_angle_7_mirrored
+1B9A row passenger_side_0
+1B9B row passenger_side_1
+1B9E row passenger_side_0_mirrored
+1B9F row passenger_side_1_mirrored
+1BA0 row passenger_side_2
+1BA1 row passenger_side_3
+1BA2 sheet cars/bad_boy/crash  # BAD BOY, the black car (model 4): the riders thrown out in a crash
+1BA2 row driver_thrown
+1BB0 row passenger_thrown
+1BBA row driver_thrown
+1BBD sheet cars/road_monster/driver  # ROAD MONSTER, the pink car (model 5): the driver by the car's view
+1BBD row driver_height_0_angle_0
+1BC0 row driver_height_0_angle_1
+1BC3 row driver_height_0_angle_2
+1BC6 row driver_height_0_angle_3
+1BC9 row driver_height_0_angle_4
+1BCC row driver_height_0_angle_5
+1BCF row driver_height_0_angle_6
+1BD2 row driver_height_0_angle_7
+1BD5 row driver_height_0_angle_1_mirrored
+1BD8 row driver_height_0_angle_2_mirrored
+1BDB row driver_height_0_angle_3_mirrored
+1BDE row driver_height_0_angle_4_mirrored
+1BE1 row driver_height_0_angle_5_mirrored
+1BE4 row driver_height_0_angle_6_mirrored
+1BE7 row driver_height_0_angle_7_mirrored
+1BEA row driver_height_1_angle_0
+1BED row driver_height_1_angle_1
+1BF0 row driver_height_1_angle_2
+1BF3 row driver_height_1_angle_3
+1BF6 row driver_height_1_angle_4
+1BF9 row driver_height_1_angle_5
+1BFC row driver_height_1_angle_6
+1BFF row driver_height_1_angle_7
+1C02 row driver_height_1_angle_1_mirrored
+1C05 row driver_height_1_angle_2_mirrored
+1C08 row driver_height_1_angle_3_mirrored
+1C0B row driver_height_1_angle_4_mirrored
+1C0E row driver_height_1_angle_5_mirrored
+1C11 row driver_height_1_angle_6_mirrored
+1C14 row driver_height_1_angle_7_mirrored
+1C17 row driver_height_2_angle_0
+1C1A row driver_height_2_angle_1
+1C1D row driver_height_2_angle_2
+1C20 row driver_height_2_angle_3
+1C23 row driver_height_2_angle_4
+1C26 row driver_height_2_angle_5
+1C29 row driver_height_2_angle_6
+1C2C row driver_height_2_angle_7
+1C2F row driver_height_2_angle_1_mirrored
+1C32 row driver_height_2_angle_2_mirrored
+1C35 row driver_height_2_angle_3_mirrored
+1C38 row driver_height_2_angle_4_mirrored
+1C3B row driver_height_2_angle_5_mirrored
+1C3E row driver_height_2_angle_6_mirrored
+1C41 row driver_height_2_angle_7_mirrored
+1C44 row driver_height_3_angle_0
+1C47 row driver_height_3_angle_1
+1C4A row driver_height_3_angle_2
+1C4D row driver_height_3_angle_3
+1C50 row driver_height_3_angle_4
+1C53 row driver_height_3_angle_5
+1C56 row driver_height_3_angle_6
+1C59 row driver_height_3_angle_7
+1C5C row driver_height_3_angle_1_mirrored
+1C5F row driver_height_3_angle_2_mirrored
+1C62 row driver_height_3_angle_3_mirrored
+1C65 row driver_height_3_angle_4_mirrored
+1C68 row driver_height_3_angle_5_mirrored
+1C6B row driver_height_3_angle_6_mirrored
+1C6E row driver_height_3_angle_7_mirrored
+1C71 row driver_height_4_angle_0
+1C74 row driver_height_4_angle_1
+1C77 row driver_height_4_angle_2
+1C7A row driver_height_4_angle_3
+1C7D row driver_height_4_angle_4
+1C80 row driver_height_4_angle_5
+1C83 row driver_height_4_angle_6
+1C86 row driver_height_4_angle_7
+1C89 row driver_height_4_angle_1_mirrored
+1C8C row driver_height_4_angle_2_mirrored
+1C8F row driver_height_4_angle_3_mirrored
+1C92 row driver_height_4_angle_4_mirrored
+1C95 row driver_height_4_angle_5_mirrored
+1C98 row driver_height_4_angle_6_mirrored
+1C9B row driver_height_4_angle_7_mirrored
+1C9E row driver_height_5_angle_0
+1CA1 row driver_height_5_angle_1
+1CA4 row driver_height_5_angle_2
+1CA7 row driver_height_5_angle_3
+1CAA row driver_height_5_angle_4
+1CAD row driver_height_5_angle_5
+1CB0 row driver_height_5_angle_6
+1CB3 row driver_height_5_angle_7
+1CB6 row driver_height_5_angle_1_mirrored
+1CB9 row driver_height_5_angle_2_mirrored
+1CBC row driver_height_5_angle_3_mirrored
+1CBF row driver_height_5_angle_4_mirrored
+1CC2 row driver_height_5_angle_5_mirrored
+1CC5 row driver_height_5_angle_6_mirrored
+1CC8 row driver_height_5_angle_7_mirrored
+1CCB row driver_side_0
+1CCC row driver_side_1
+1CCD row driver_side_2
+1CCE row driver_side_3
+1CCF row driver_side_0_mirrored
+1CD0 row driver_side_1_mirrored
+1CD1 row driver_side_2_mirrored
+1CD2 row driver_side_3_mirrored
+1CD3 sheet cars/road_monster/crash  # ROAD MONSTER, the pink car (model 5): the riders thrown out in a crash
+1CD3 row driver_thrown
+1CDC sheet cars/road_monster/passenger  # ROAD MONSTER, the pink car (model 5): the passenger by the car's view
+1CDC row passenger_height_0_angle_0
+1CDF row passenger_height_0_angle_1
+1CE2 row passenger_height_0_angle_2
+1CE5 row passenger_height_0_angle_3
+1CE8 row passenger_height_0_angle_4
+1CEB row passenger_height_0_angle_5
+1CEE row passenger_height_0_angle_6
+1CF1 row passenger_height_0_angle_7
+1CF4 row passenger_height_0_angle_1_mirrored
+1CF7 row passenger_height_0_angle_2_mirrored
+1CFA row passenger_height_0_angle_3_mirrored
+1CFD row passenger_height_0_angle_4_mirrored
+1D00 row passenger_height_0_angle_5_mirrored
+1D03 row passenger_height_0_angle_6_mirrored
+1D06 row passenger_height_0_angle_7_mirrored
+1D09 row passenger_height_1_angle_0
+1D0C row passenger_height_1_angle_1
+1D0F row passenger_height_1_angle_2
+1D12 row passenger_height_1_angle_3
+1D15 row passenger_height_1_angle_4
+1D18 row passenger_height_1_angle_5
+1D1B row passenger_height_1_angle_6
+1D1E row passenger_height_1_angle_7
+1D21 row passenger_height_1_angle_1_mirrored
+1D24 row passenger_height_1_angle_2_mirrored
+1D27 row passenger_height_1_angle_3_mirrored
+1D2A row passenger_height_1_angle_4_mirrored
+1D2D row passenger_height_1_angle_5_mirrored
+1D30 row passenger_height_1_angle_6_mirrored
+1D33 row passenger_height_1_angle_7_mirrored
+1D36 row passenger_height_2_angle_0
+1D39 row passenger_height_2_angle_1
+1D3C row passenger_height_2_angle_2
+1D3F row passenger_height_2_angle_3
+1D42 row passenger_height_2_angle_4
+1D45 row passenger_height_2_angle_5
+1D48 row passenger_height_2_angle_6
+1D4B row passenger_height_2_angle_7
+1D4E row passenger_height_2_angle_1_mirrored
+1D51 row passenger_height_2_angle_2_mirrored
+1D54 row passenger_height_2_angle_3_mirrored
+1D57 row passenger_height_2_angle_4_mirrored
+1D5A row passenger_height_2_angle_5_mirrored
+1D5D row passenger_height_2_angle_6_mirrored
+1D60 row passenger_height_2_angle_7_mirrored
+1D63 row passenger_height_3_angle_0
+1D66 row passenger_height_3_angle_1
+1D69 row passenger_height_3_angle_3
+1D6C row passenger_height_3_angle_4
+1D6F row passenger_height_3_angle_5
+1D72 row passenger_height_3_angle_6
+1D75 row passenger_height_3_angle_7
+1D78 row passenger_height_3_angle_3_mirrored
+1D7B row passenger_height_3_angle_4_mirrored
+1D7E row passenger_height_3_angle_5_mirrored
+1D81 row passenger_height_3_angle_6_mirrored
+1D84 row passenger_height_3_angle_7_mirrored
+1D87 row passenger_height_4_angle_0
+1D8A row passenger_height_4_angle_1
+1D8D row passenger_height_4_angle_2
+1D90 row passenger_height_4_angle_3
+1D93 row passenger_height_4_angle_4
+1D96 row passenger_height_4_angle_5
+1D99 row passenger_height_4_angle_6
+1D9C row passenger_height_4_angle_7
+1D9F row passenger_height_4_angle_1_mirrored
+1DA2 row passenger_height_4_angle_2_mirrored
+1DA5 row passenger_height_4_angle_3_mirrored
+1DA8 row passenger_height_4_angle_4_mirrored
+1DAB row passenger_height_4_angle_5_mirrored
+1DAE row passenger_height_4_angle_6_mirrored
+1DB1 row passenger_height_4_angle_7_mirrored
+1DB4 row passenger_height_5_angle_0
+1DB7 row passenger_height_5_angle_1
+1DBA row passenger_height_5_angle_3
+1DBD row passenger_height_5_angle_4
+1DC0 row passenger_height_5_angle_5
+1DC3 row passenger_height_5_angle_6
+1DC6 row passenger_height_5_angle_7
+1DC9 row passenger_height_5_angle_1_mirrored
+1DCC row passenger_height_5_angle_2_mirrored
+1DCF row passenger_height_5_angle_3_mirrored
+1DD2 row passenger_height_5_angle_4_mirrored
+1DD5 row passenger_height_5_angle_6_mirrored
+1DD8 row passenger_height_5_angle_7_mirrored
+1DDB row passenger_side_0
+1DDC row passenger_side_1
+1DDD row passenger_side_2
+1DDE row passenger_side_3
+1DDF row passenger_side_0_mirrored
+1DE0 row passenger_side_1_mirrored
+1DE1 row passenger_side_2_mirrored
+1DE2 row passenger_side_3_mirrored
+1DE3 sheet cars/road_monster/crash  # ROAD MONSTER, the pink car (model 5): the riders thrown out in a crash
+1DE3 row passenger_thrown
+1DE9 sheet cars/quick_reactor/driver  # QUICK REACTOR, the orange car (model 6): the driver by the car's view
+1DE9 row driver_height_0_angle_0
+1DF2 row driver_height_0_angle_3
+1DF5 row driver_height_0_angle_4
+1DF8 row driver_height_0_angle_5
+1DFB row driver_height_0_angle_6
+1DFE row driver_height_0_angle_7
+1E01 row driver_height_0_angle_1_mirrored
+1E04 row driver_height_0_angle_2_mirrored
+1E07 row driver_height_0_angle_3_mirrored
+1E0A row driver_height_0_angle_4_mirrored
+1E0D row driver_height_0_angle_5_mirrored
+1E10 row driver_height_0_angle_6_mirrored
+1E13 row driver_height_0_angle_7_mirrored
+1E16 row driver_height_1_angle_0
+1E19 row driver_height_1_angle_1
+1E1C row driver_height_1_angle_2
+1E1F row driver_height_1_angle_3
+1E22 row driver_height_1_angle_4
+1E25 row driver_height_1_angle_5
+1E28 row driver_height_1_angle_6
+1E2B row driver_height_1_angle_7
+1E2E row driver_height_1_angle_1_mirrored
+1E31 row driver_height_1_angle_2_mirrored
+1E34 row driver_height_1_angle_3_mirrored
+1E37 row driver_height_1_angle_4_mirrored
+1E3A row driver_height_1_angle_5_mirrored
+1E3D row driver_height_1_angle_6_mirrored
+1E40 row driver_height_1_angle_7_mirrored
+1E43 row driver_height_2_angle_0
+1E46 row driver_height_2_angle_1
+1E49 row driver_height_2_angle_2
+1E4C row driver_height_2_angle_3
+1E4F row driver_height_2_angle_4
+1E52 row driver_height_2_angle_5
+1E55 row driver_height_2_angle_6
+1E58 row driver_height_2_angle_7
+1E5B row driver_height_2_angle_1_mirrored
+1E5E row driver_height_2_angle_2_mirrored
+1E61 row driver_height_2_angle_3_mirrored
+1E64 row driver_height_2_angle_4_mirrored
+1E67 row driver_height_2_angle_5_mirrored
+1E6A row driver_height_2_angle_6_mirrored
+1E6D row driver_height_3_angle_0
+1E70 row driver_height_3_angle_1
+1E73 row driver_height_3_angle_2
+1E76 row driver_height_3_angle_3
+1E79 row driver_height_3_angle_4
+1E7C row driver_height_3_angle_5
+1E7F row driver_height_3_angle_6
+1E82 row driver_height_3_angle_7
+1E85 row driver_height_3_angle_1_mirrored
+1E88 row driver_height_3_angle_2_mirrored
+1E8B row driver_height_3_angle_3_mirrored
+1E8E row driver_height_3_angle_4_mirrored
+1E91 row driver_height_3_angle_5_mirrored
+1E94 row driver_height_3_angle_6_mirrored
+1E97 row driver_height_2_angle_7_mirrored
+1E9A row driver_height_4_angle_0
+1E9D row driver_height_4_angle_1
+1EA0 row driver_height_4_angle_2
+1EA3 row driver_height_4_angle_3
+1EA6 row driver_height_4_angle_4
+1EA9 row driver_height_4_angle_5
+1EAC row driver_height_4_angle_6
+1EAF row driver_height_4_angle_7
+1EB2 row driver_height_4_angle_1_mirrored
+1EB5 row driver_height_4_angle_2_mirrored
+1EB8 row driver_height_4_angle_3_mirrored
+1EBB row driver_height_4_angle_4_mirrored
+1EBE row driver_height_4_angle_5_mirrored
+1EC1 row driver_height_4_angle_6_mirrored
+1EC4 row driver_height_4_angle_7_mirrored
+1EC7 row driver_height_5_angle_0
+1ECA row driver_height_5_angle_2
+1ECD row driver_height_5_angle_3
+1ED0 row driver_height_5_angle_4
+1ED3 row driver_height_5_angle_5
+1ED6 row driver_height_5_angle_6
+1ED9 row driver_height_5_angle_7
+1EDC row driver_height_5_angle_1_mirrored
+1EDF row driver_height_5_angle_2_mirrored
+1EE2 row driver_height_5_angle_3_mirrored
+1EE5 row driver_height_5_angle_4_mirrored
+1EE8 row driver_height_5_angle_5_mirrored
+1EEB row driver_height_5_angle_6_mirrored
+1EEE row driver_height_5_angle_7_mirrored
+1EF1 row driver_side_0
+1EF2 row driver_side_1
+1EF3 row driver_side_2
+1EF4 row driver_side_3
+1EF5 row driver_side_0_mirrored
+1EF6 row driver_side_1_mirrored
+1EF7 row driver_side_2_mirrored
+1EF8 row driver_side_3_mirrored
+1EF9 sheet cars/quick_reactor/crash  # QUICK REACTOR, the orange car (model 6): the riders thrown out in a crash
+1EF9 row driver_thrown
+1F06 sheet cars/quick_reactor/passenger  # QUICK REACTOR, the orange car (model 6): the passenger by the car's view
+1F06 row passenger_height_0_angle_0
+1F09 row passenger_height_0_angle_1
+1F0C row passenger_height_0_angle_2
+1F0F row passenger_height_0_angle_3
+1F12 row passenger_height_0_angle_4
+1F15 row passenger_height_0_angle_5
+1F18 row passenger_height_0_angle_6
+1F1B row passenger_height_0_angle_7
+1F1E row passenger_height_0_angle_1_mirrored
+1F21 row passenger_height_0_angle_2_mirrored
+1F24 row passenger_height_0_angle_3_mirrored
+1F27 row passenger_height_0_angle_4_mirrored
+1F2A row passenger_height_0_angle_5_mirrored
+1F2D row passenger_height_0_angle_6_mirrored
+1F30 row passenger_height_0_angle_7_mirrored
+1F33 row passenger_height_1_angle_0
+1F36 row passenger_height_1_angle_1
+1F39 row passenger_height_1_angle_2
+1F3C row passenger_height_1_angle_3
+1F3F row passenger_height_1_angle_4
+1F42 row passenger_height_1_angle_5
+1F45 row passenger_height_1_angle_6
+1F48 row passenger_height_1_angle_7
+1F4B row passenger_height_1_angle_1_mirrored
+1F4E row passenger_height_1_angle_2_mirrored
+1F51 row passenger_height_1_angle_3_mirrored
+1F54 row passenger_height_1_angle_4_mirrored
+1F57 row passenger_height_1_angle_5_mirrored
+1F5A row passenger_height_1_angle_6_mirrored
+1F5D row passenger_height_1_angle_7_mirrored
+1F60 row passenger_height_2_angle_0
+1F63 row passenger_height_2_angle_1
+1F66 row passenger_height_2_angle_2
+1F69 row passenger_height_2_angle_3
+1F6C row passenger_height_2_angle_4
+1F6F row passenger_height_2_angle_5
+1F72 row passenger_height_2_angle_6
+1F75 row passenger_height_2_angle_7
+1F78 row passenger_height_2_angle_1_mirrored
+1F7B row passenger_height_2_angle_2_mirrored
+1F7E row passenger_height_2_angle_3_mirrored
+1F81 row passenger_height_2_angle_4_mirrored
+1F84 row passenger_height_2_angle_5_mirrored
+1F87 row passenger_height_2_angle_6_mirrored
+1F8A row passenger_height_2_angle_7_mirrored
+1F8D row passenger_height_3_angle_0
+1F90 row passenger_height_3_angle_1
+1F96 row passenger_height_3_angle_3
+1F99 row passenger_height_3_angle_4
+1F9C row passenger_height_3_angle_5
+1F9F row passenger_height_3_angle_6
+1FA2 row passenger_height_3_angle_7
+1FAB row passenger_height_3_angle_3_mirrored
+1FAE row passenger_height_3_angle_4_mirrored
+1FB1 row passenger_height_3_angle_5_mirrored
+1FB4 row passenger_height_3_angle_6_mirrored
+1FB7 row passenger_height_3_angle_7_mirrored
+1FBA row passenger_height_4_angle_0
+1FBD row passenger_height_4_angle_1
+1FC0 row passenger_height_4_angle_2
+1FC3 row passenger_height_4_angle_3
+1FC6 row passenger_height_4_angle_4
+1FC9 row passenger_height_4_angle_5
+1FCC row passenger_height_4_angle_6
+1FCF row passenger_height_4_angle_7
+1FD2 row passenger_height_4_angle_1_mirrored
+1FD5 row passenger_height_4_angle_2_mirrored
+1FD8 row passenger_height_4_angle_3_mirrored
+1FDB row passenger_height_4_angle_4_mirrored
+1FDE row passenger_height_4_angle_5_mirrored
+1FE1 row passenger_height_4_angle_6_mirrored
+1FE4 row passenger_height_4_angle_7_mirrored
+1FE7 row passenger_height_5_angle_0
+1FEA row passenger_height_5_angle_1
+1FF0 row passenger_height_5_angle_3
+1FF3 row passenger_height_5_angle_4
+1FF6 row passenger_height_5_angle_5
+1FF9 row passenger_height_5_angle_6
+1FFC row passenger_height_5_angle_7
+1FFF row passenger_height_5_angle_1_mirrored
+2002 row passenger_height_5_angle_2_mirrored
+2005 row passenger_height_5_angle_3_mirrored
+2008 row passenger_height_5_angle_4_mirrored
+200E row passenger_height_5_angle_6_mirrored
+2011 row passenger_height_5_angle_7_mirrored
+2014 row passenger_side_0
+2015 row passenger_side_1
+2016 row passenger_side_2
+2017 row passenger_side_3
+2018 row passenger_side_0_mirrored
+2019 row passenger_side_1_mirrored
+201A row passenger_side_2_mirrored
+201B row passenger_side_3_mirrored
+201C sheet cars/quick_reactor/crash  # QUICK REACTOR, the orange car (model 6): the riders thrown out in a crash
+201C row passenger_thrown
+2029 sheet cars/mad_power/passenger  # MAD POWER, the yellow car (model 0): the passenger by the car's view
+2029 row passenger_height_0_angle_0
+202C row passenger_height_0_angle_1
+202F row passenger_height_0_angle_2
+2032 row passenger_height_0_angle_3
+2035 row passenger_height_0_angle_4
+2038 row passenger_height_0_angle_5
+203B row passenger_height_0_angle_6
+203E row passenger_height_0_angle_7
+2041 row passenger_height_0_angle_1_mirrored
+2044 row passenger_height_0_angle_2_mirrored
+2047 row passenger_height_0_angle_3_mirrored
+204A row passenger_height_0_angle_4_mirrored
+204D row passenger_height_0_angle_5_mirrored
+2050 row passenger_height_0_angle_6_mirrored
+2053 row passenger_height_0_angle_7_mirrored
+2056 row passenger_height_1_angle_0
+2059 row passenger_height_1_angle_1
+205C row passenger_height_1_angle_2
+205F row passenger_height_1_angle_3
+2062 row passenger_height_1_angle_4
+2065 row passenger_height_1_angle_5
+2068 row passenger_height_1_angle_6
+206B row passenger_height_1_angle_7
+206E row passenger_height_1_angle_1_mirrored
+2071 row passenger_height_1_angle_2_mirrored
+2074 row passenger_height_1_angle_3_mirrored
+2077 row passenger_height_1_angle_4_mirrored
+207A row passenger_height_1_angle_5_mirrored
+207D row passenger_height_1_angle_6_mirrored
+2080 row passenger_height_1_angle_7_mirrored
+2083 row passenger_height_2_angle_0
+2086 row passenger_height_2_angle_1
+2089 row passenger_height_2_angle_2
+208C row passenger_height_2_angle_3
+208F row passenger_height_2_angle_4
+2092 row passenger_height_2_angle_5
+2095 row passenger_height_2_angle_6
+2098 row passenger_height_2_angle_7
+209B row passenger_height_2_angle_1_mirrored
+209E row passenger_height_2_angle_2_mirrored
+20A1 row passenger_height_2_angle_3_mirrored
+20A4 row passenger_height_2_angle_4_mirrored
+20A7 row passenger_height_2_angle_5_mirrored
+20AA row passenger_height_2_angle_6_mirrored
+20AD row passenger_height_2_angle_7_mirrored
+20B0 row passenger_height_3_angle_0
+20B3 row passenger_height_3_angle_1
+20B9 row passenger_height_3_angle_3
+20BC row passenger_height_3_angle_4
+20BF row passenger_height_3_angle_5
+20C2 row passenger_height_3_angle_6
+20C5 row passenger_height_3_angle_7
+20CE row passenger_height_3_angle_3_mirrored
+20D1 row passenger_height_3_angle_4_mirrored
+20D4 row passenger_height_3_angle_5_mirrored
+20D7 row passenger_height_3_angle_6_mirrored
+20DA row passenger_height_3_angle_7_mirrored
+20DD row passenger_height_4_angle_0
+20E0 row passenger_height_4_angle_1
+20E3 row passenger_height_4_angle_2
+20E6 row passenger_height_4_angle_3
+20E9 row passenger_height_4_angle_4
+20EC row passenger_height_4_angle_5
+20EF row passenger_height_4_angle_6
+20F2 row passenger_height_4_angle_7
+20F5 row passenger_height_4_angle_1_mirrored
+20F8 row passenger_height_4_angle_2_mirrored
+20FB row passenger_height_4_angle_3_mirrored
+20FE row passenger_height_4_angle_4_mirrored
+2101 row passenger_height_4_angle_5_mirrored
+2104 row passenger_height_4_angle_6_mirrored
+2107 row passenger_height_4_angle_7_mirrored
+210A row passenger_height_5_angle_0
+210D row passenger_height_5_angle_1
+2113 row passenger_height_5_angle_3
+2116 row passenger_height_5_angle_4
+2119 row passenger_height_5_angle_5
+211C row passenger_height_5_angle_6
+211F row passenger_height_5_angle_7
+2122 row passenger_height_5_angle_1_mirrored
+2125 row passenger_height_5_angle_2_mirrored
+2128 row passenger_height_5_angle_3_mirrored
+212B row passenger_height_5_angle_4_mirrored
+2131 row passenger_height_5_angle_6_mirrored
+2134 row passenger_height_5_angle_7_mirrored
+2137 row passenger_side_0
+2138 row passenger_side_1
+2139 row passenger_side_2
+213A row passenger_side_3
+213B row passenger_side_0_mirrored
+213C row passenger_side_1_mirrored
+213D row passenger_side_2_mirrored
+213E row passenger_side_3_mirrored
+213F sheet cars/mad_power/crash  # MAD POWER, the yellow car (model 0): the riders thrown out in a crash
+213F row passenger_thrown
+214F sheet cars/smooth_operator/passenger  # SMOOTH OPERATOR, the silver car (model 3): the passenger by the car's view
+214F row passenger_height_0_angle_0
+2152 row passenger_height_0_angle_1
+2155 row passenger_height_0_angle_2
+2158 row passenger_height_0_angle_3
+215B row passenger_height_0_angle_4
+215E row passenger_height_0_angle_5
+2161 row passenger_height_0_angle_6
+2164 row passenger_height_0_angle_7
+2167 row passenger_height_0_angle_1_mirrored
+216A row passenger_height_0_angle_2_mirrored
+216D row passenger_height_0_angle_3_mirrored
+2170 row passenger_height_0_angle_4_mirrored
+2173 row passenger_height_0_angle_5_mirrored
+2176 row passenger_height_0_angle_6_mirrored
+2179 row passenger_height_0_angle_7_mirrored
+217C row passenger_height_1_angle_0
+217F row passenger_height_1_angle_1
+2182 row passenger_height_1_angle_2
+2185 row passenger_height_1_angle_3
+2188 row passenger_height_1_angle_4
+218B row passenger_height_1_angle_5
+218E row passenger_height_1_angle_6
+2191 row passenger_height_1_angle_7
+2194 row passenger_height_1_angle_1_mirrored
+2197 row passenger_height_1_angle_2_mirrored
+219A row passenger_height_1_angle_3_mirrored
+219D row passenger_height_1_angle_4_mirrored
+21A0 row passenger_height_1_angle_5_mirrored
+21A3 row passenger_height_1_angle_6_mirrored
+21A6 row passenger_height_1_angle_7_mirrored
+21A9 row passenger_height_2_angle_0
+21AC row passenger_height_2_angle_1
+21AF row passenger_height_2_angle_2
+21B2 row passenger_height_2_angle_3
+21B5 row passenger_height_2_angle_4
+21B8 row passenger_height_2_angle_5
+21BB row passenger_height_2_angle_6
+21BE row passenger_height_2_angle_7
+21C1 row passenger_height_2_angle_1_mirrored
+21C4 row passenger_height_2_angle_2_mirrored
+21C7 row passenger_height_2_angle_3_mirrored
+21CA row passenger_height_2_angle_4_mirrored
+21CD row passenger_height_2_angle_5_mirrored
+21D0 row passenger_height_2_angle_6_mirrored
+21D3 row passenger_height_2_angle_7_mirrored
+21D6 row passenger_height_3_angle_0
+21D9 row passenger_height_3_angle_1
+21DF row passenger_height_3_angle_3
+21E2 row passenger_height_3_angle_4
+21E5 row passenger_height_3_angle_5
+21E8 row passenger_height_3_angle_6
+21EB row passenger_height_3_angle_7
+21F4 row passenger_height_3_angle_3_mirrored
+21F7 row passenger_height_3_angle_4_mirrored
+21FA row passenger_height_3_angle_5_mirrored
+21FD row passenger_height_3_angle_6_mirrored
+2200 row passenger_height_3_angle_7_mirrored
+2203 row passenger_height_4_angle_0
+2206 row passenger_height_4_angle_1
+2209 row passenger_height_4_angle_2
+220C row passenger_height_4_angle_3
+220F row passenger_height_4_angle_4
+2212 row passenger_height_4_angle_5
+2215 row passenger_height_4_angle_6
+2218 row passenger_height_4_angle_7
+221B row passenger_height_4_angle_1_mirrored
+221E row passenger_height_4_angle_2_mirrored
+2221 row passenger_height_4_angle_3_mirrored
+2224 row passenger_height_4_angle_4_mirrored
+2227 row passenger_height_4_angle_5_mirrored
+222A row passenger_height_4_angle_6_mirrored
+222D row passenger_height_4_angle_7_mirrored
+2230 row passenger_height_5_angle_0
+2233 row passenger_height_5_angle_1
+2236 row passenger_height_5_angle_2
+2239 row passenger_height_5_angle_3
+223C row passenger_height_5_angle_4
+223F row passenger_height_5_angle_5
+2242 row passenger_height_5_angle_6
+2245 row passenger_height_5_angle_7
+2248 row passenger_height_5_angle_1_mirrored
+224B row passenger_height_5_angle_2_mirrored
+224E row passenger_height_5_angle_3_mirrored
+2251 row passenger_height_5_angle_4_mirrored
+2257 row passenger_height_5_angle_6_mirrored
+225A row passenger_height_5_angle_7_mirrored
+225D row passenger_side_0
+225E row passenger_side_1
+225F row passenger_side_2
+2260 row passenger_side_3
+2261 row passenger_side_0_mirrored
+2262 row passenger_side_1_mirrored
+2263 row passenger_side_2_mirrored
+2264 row passenger_side_3_mirrored
+2265 sheet cars/smooth_operator/crash  # SMOOTH OPERATOR, the silver car (model 3): the riders thrown out in a crash
+2265 row passenger_thrown
+226B row driver_thrown
+2271 sheet cars/bad_boy/couple  # BAD BOY, the black car (model 4): the couple who drive it
+2271 row couple
+2273 sheet cars/road_monster/couple  # ROAD MONSTER, the pink car (model 5): the couple who drive it
+2273 row couple
+2275 sheet cars/quick_reactor/couple  # QUICK REACTOR, the orange car (model 6): the couple who drive it
+2275 row couple
+2277 sheet cars/wild_chaser/couple  # WILD CHASER, the green truck (model 7): the couple who drive it
+2277 row couple
+2279 sheet endings/mad_power/driver  # MAD POWER, the yellow car (model 0): the driver in the goal scene
+2279 row driver_climbing_out
+227C row driver_standing
+2280 row driver_walking
+2285 row driver_bowing
+2287 row driver_pointing
+2289 row driver_pointing_ahead
+228A row driver_cheering
+228B sheet endings/mad_power/passenger  # MAD POWER, the yellow car (model 0): the passenger in the goal scene
+228B row passenger_climbing_out
+228D row passenger_standing
+228E row passenger_walking
+2290 row passenger_running
+2291 row passenger_with_crowd
+2294 sheet endings/mad_power/actors  # MAD POWER, the yellow car (model 0): the goal scene's actors
+2294 row bodyguards
+2298 sheet endings/easy_handling/driver  # EASY HANDLING, the blue car (model 2): the driver in the goal scene
+2298 row driver_climbing_out
+22A5 row driver_standing
+22A9 row driver_crawling
+22AF row driver_flying_kick
+22B0 row driver_kicking
+22B2 sheet endings/easy_handling/passenger  # EASY HANDLING, the blue car (model 2): the passenger in the goal scene
+22B2 row passenger_smoke
+22C3 row passenger_flying
+22C7 sheet endings/easy_handling/actors  # EASY HANDLING, the blue car (model 2): the goal scene's actors
+22C7 row wrecked_car
+22C8 row seagulls
+22CB sheet endings/smooth_operator/driver  # SMOOTH OPERATOR, the silver car (model 3): the driver in the goal scene
+22CB row driver_climbing_out
+22D2 row driver_walking
+22D5 sheet endings/smooth_operator/passenger  # SMOOTH OPERATOR, the silver car (model 3): the passenger in the goal scene
+22D5 row passenger_climbing_out
+22DD row passenger_standing
+22E0 row passenger_climbing_out
+22E1 row passenger_crawling
+22E5 row passenger_getting_up
+22E6 sheet endings/smooth_operator/actors  # SMOOTH OPERATOR, the silver car (model 3): the goal scene's actors
+22E6 row film_crew
+22EB sheet unused/endings/endings  # goal scene pictures no animation shows
+22EB row film_crew_scrap
+22F0 sheet endings/smooth_operator/actors  # SMOOTH OPERATOR, the silver car (model 3): the goal scene's actors
+22F0 row camera_tripod
+22F1 sheet endings/bad_boy/driver  # BAD BOY, the black car (model 4): the driver in the goal scene
+22F1 row driver_climbing_out
+22F5 sheet unused/endings/endings  # goal scene pictures no animation shows
+22F5 row bad_boy_driver_jumping
+22F6 sheet cars/bad_boy/crash  # BAD BOY, the black car (model 4): the riders thrown out in a crash
+22F6 row driver_thrown
+22F9 sheet endings/bad_boy/driver  # BAD BOY, the black car (model 4): the driver in the goal scene
+22F9 row driver_crawling
+22FC row driver_reaching
+22FE sheet endings/bad_boy/passenger  # BAD BOY, the black car (model 4): the passenger in the goal scene
+22FE row passenger_climbing_out
+2302 sheet unused/endings/endings  # goal scene pictures no animation shows
+2302 row bad_boy_passenger_jumping
+2303 sheet cars/bad_boy/crash  # BAD BOY, the black car (model 4): the riders thrown out in a crash
+2303 row passenger_thrown
+2306 sheet endings/bad_boy/passenger  # BAD BOY, the black car (model 4): the passenger in the goal scene
+2306 row passenger_crawling
+2309 row passenger_reaching
+230B sheet endings/bad_boy/actors  # BAD BOY, the black car (model 4): the goal scene's actors
+230B row streamers
+230E row streamers_2
+230F sheet scenery/goals/police  # the policemen at the goals
+230F row goal_line
+2314 sheet endings/bad_boy/actors  # BAD BOY, the black car (model 4): the goal scene's actors
+2314 row crash_cloud
+231F sheet scenery/goals/police  # the policemen at the goals
+231F row policeman
+2324 row policeman_2
+2329 row policeman_3
+232E sheet unused/endings/endings  # goal scene pictures no animation shows
+232E row diving_policemen
+2330 row policeman
+2334 row policeman_2
+2336 row policeman_3
+2338 sheet endings/road_monster/driver  # ROAD MONSTER, the pink car (model 5): the driver in the goal scene
+2338 row driver_climbing_out
+233B row driver_standing
+233D row driver_dancing
+2340 row driver_dancing_2
+2341 row driver_lying
+2342 sheet endings/road_monster/passenger  # ROAD MONSTER, the pink car (model 5): the passenger in the goal scene
+2342 row passenger_climbing_out
+2346 row passenger_standing
+2348 row passenger_dancing
+2349 sheet endings/road_monster/actors  # ROAD MONSTER, the pink car (model 5): the goal scene's actors
+2349 row fans
+234B row fans_2
+234C row fans_3
+234E row fans_4
+234F row leaping_fan
+2352 row leaping_fan_2
+2353 row diving_fan
+2354 sheet endings/quick_reactor/driver  # QUICK REACTOR, the orange car (model 6): the driver in the goal scene
+2354 row driver_climbing_out
+2357 row driver_lying
+235D row driver_standing
+2360 row driver_pointing
+2361 row driver_flexing
+2363 row driver_waving
+2364 sheet endings/quick_reactor/passenger  # QUICK REACTOR, the orange car (model 6): the passenger in the goal scene
+2364 row passenger_climbing_out
+2367 row passenger_lying
+236D row passenger_standing
+2370 row passenger_pointing
+2371 row passenger_flexing
+2373 row passenger_waving
+2374 sheet endings/strongmen/strongmen  # the strongmen of the goal scenes of BAD BOY and QUICK REACTOR
+2374 row pushing
+2376 row pushing_2
+2377 row pushing_3
+2379 row leaping
+237C row crouching
+2383 row standing
+2386 row aiming
+2387 row standing_2
+2389 row arms_out
+238B row arms_out_2
+238C row arms_up
+238F sheet endings/quick_reactor/actors  # QUICK REACTOR, the orange car (model 6): the goal scene's actors
+238F row barrier
+2391 sheet endings/strongmen/strongmen  # the strongmen of the goal scenes of BAD BOY and QUICK REACTOR
+2391 row standing
+2392 sheet unused/endings/endings  # goal scene pictures no animation shows
+2392 row fish
+2393 sheet endings/wild_chaser/driver  # WILD CHASER, the green truck (model 7): the driver in the goal scene
+2393 row driver_climbing_out
+239B row driver_standing
+239D row driver_flexing
+23A0 row driver_splits
+23A1 row driver_crouching
+23A4 sheet endings/wild_chaser/passenger  # WILD CHASER, the green truck (model 7): the passenger in the goal scene
+23A4 row passenger_climbing_out
+23A7 row passenger_posing
+23A9 row passenger_posing_2
+23AC row passenger_posing_3
+23B0 row passenger_flexing
+23B1 row passenger_lunging
+23B2 row passenger_pointing
+23B4 sheet endings/wild_chaser/actors  # WILD CHASER, the green truck (model 7): the goal scene's actors
+23B4 row hazard_tape
+23B5 sheet title/title_pictures  # the title's oval board, SEGA and the copyright
+23B5 row oval_board
+23B6 sheet title/title_board_palms  # the palms of the title's board
+23B6 row title_board_palms
+23B9 sheet title/title_seagull  # the title's seagull
+23B9 row title_seagull
+23BD sheet title/title_pictures  # the title's oval board, SEGA and the copyright
+23BD row copyright
+23BF sheet title/title_logo  # the OutRunners logo
+23BF row title_logo
+23C6 sheet title/title_logo_stripe  # the logo's stripe
+23C6 row title_logo_stripe
+23CD sheet title/title_pictures  # the title's oval board, SEGA and the copyright
+23CD row sega_logo
+23CE sheet ranking/ranking_title  # the ranking's title
+23CE row ranking_title_left
+23CF row ranking_title_right
+23D0 sheet ranking/course_banners  # the scroll with each course's name
+23D0 row course_banners
+23D1 sheet fonts/name_entry_font  # the letters of the name entry and the ranking
+23D1 row name_entry_font
+23E1 sheet car_select/car_caption  # the letters of the car's caption
+23E1 row car_caption_letters
+23E6 sheet fonts/name_entry_font  # the letters of the name entry and the ranking
+23E6 row name_entry_font
+23E7 sheet car_select/car_caption  # the letters of the car's caption
+23E7 row car_caption_letters
+23EA sheet fonts/name_entry_font  # the letters of the name entry and the ranking
+23EA row name_entry_font
+23EB sheet car_select/car_caption  # the letters of the car's caption
+23EB row car_caption_letters
+23F6 sheet fonts/name_entry_font  # the letters of the name entry and the ranking
+23F6 row name_entry_font
+23F7 sheet car_select/car_caption  # the letters of the car's caption
+23F7 row car_caption_letters
+23F8 sheet fonts/name_entry_font  # the letters of the name entry and the ranking
+23F8 row name_entry_font
+23F9 sheet car_select/car_caption  # the letters of the car's caption
+23F9 row car_caption_letters
+23FA sheet fonts/name_entry_font  # the letters of the name entry and the ranking
+23FA row name_entry_font
+23FE sheet car_select/car_attendant  # the man who stands by the car on the turntable
+23FE row attendant_walking
+2406 row attendant_automatic_pose
+2407 row attendant_manual_pose
+2409 row attendant_standing
+240E sheet unused/japanese_text/japanese_text  # Japanese captions and messages no animation shows
+240E row entry_message_3
+2416 sheet car_select/turntable_people  # the people around the turntable
+2416 row men_group
+2418 row dancers
+241A row couple
+241C sheet unused/car_select/turntable_people  # people for the turntable no animation shows
+241C row group
+241E row couple
+2421 sheet car_select/turntable_people  # the people around the turntable
+2421 row woman_in_black
+2424 sheet unused/car_select/turntable_people  # people for the turntable no animation shows
+2424 row sitting_woman
+2426 row lying_woman
+2429 row small_figures
+242D sheet car_select/turntable_people  # the people around the turntable
+242D row two_men
+242F row girl_in_dress
+2434 sheet unused/car_select/turntable_people  # people for the turntable no animation shows
+2434 row girl_in_dress
+2439 sheet car_select/turntable_scenery  # the palms around the turntable
+2439 row palm_tree
+243E row palm_trees
+2443 sheet car_select/entry_banners  # the entry banners (WAITING, YOU'RE IN...)
+2443 row waiting_your_entry
+2444 row challenge_now
+2445 row challengers_wanted
+2446 row waiting
+2449 row waiting_3
+244A row waiting_2
+244B row wait_a_minute_please
+244C row waiting_2
+244D row youre_in
+244F row waiting_2
+2451 row turn_your_key
+2455 sheet car_select/instructions  # To Select A Car, Turn The Wheel...: the words and icons
+2455 row steering_wheel_icon
+2457 sheet unused/car_select/car_name_logos  # logos of the car names no animation shows
+2457 row car_name_logos
+245F sheet car_select/entry_banners  # the entry banners (WAITING, YOU'RE IN...)
+245F row youre_in
+2460 row youre_in_2
+2461 row youre_in_3
+2462 row youre_in_4
+2463 row youre_in_5
+2464 row youre_in_6
+2465 row youre_in_7
+2466 row youre_in_8
+2467 sheet unused/japanese_text/japanese_text  # Japanese captions and messages no animation shows
+2467 row entry_message
+2469 row entry_message_2
+246A sheet hud/race_end  # GAME OVER, Congratulations, Winner, Loser and the places
+246A row game_over
+246B sheet hud/messages  # CRASH, Ouch!, Ready, Go!, EXTEND TIME
+246B row ready
+246C row go
+246D row extend_time
+246E sheet hud/west_east_panel  # the WEST BOUND / EAST BOUND panel before the first fork
+246E row west_east_panel
+246F sheet hud/shift_hints  # the shift hints
+246F row gear_hint
+2470 row shift_up_hint
+2471 row shift_down_hint
+2472 sheet hud/race_end  # GAME OVER, Congratulations, Winner, Loser and the places
+2472 row race_places
+247A sheet hud/lap_timer  # the lap timer
+247A row lap_timer
+247B sheet hud/stage_indicator  # the stage indicator
+247B row stage_indicator
+247D sheet attract/ignition_key_prompt  # TURN THE IGNITION KEY and the key
+247D row ignition_key
+247F sheet unused/japanese_text/japanese_text  # Japanese captions and messages no animation shows
+247F row yellow_caption
+2480 row instructions
+2481 row instructions_2
+2482 sheet car_select/instructions  # To Select A Car, Turn The Wheel...: the words and icons
+2482 row steering_wheel_icon_2
+2483 sheet unused/japanese_text/japanese_text  # Japanese captions and messages no animation shows
+2483 row instructions_3
+2484 sheet car_select/instructions  # To Select A Car, Turn The Wheel...: the words and icons
+2484 row word_to
+2485 row word_select
+2486 row word_a
+2487 row word_car
+2488 row comma
+2489 row word_turn
+248A row word_your
+248B row word_then
+248C row word_foot
+248D row word_the
+248E row steering_wheel_icon_3
+2490 row small_print
+2491 row pedal_icon
+2494 sheet unused/japanese_text/japanese_text  # Japanese captions and messages no animation shows
+2494 row automatic
+2495 row manual_panel
+2496 sheet car_select/transmission  # the automatic and manual panels and labels
+2496 row automatic_panel
+2497 row manual_panel
+2498 sheet unused/japanese_text/japanese_text  # Japanese captions and messages no animation shows
+2498 row transmission_note
+2499 sheet car_select/transmission  # the automatic and manual panels and labels
+2499 row novice_label
+249A sheet unused/japanese_text/japanese_text  # Japanese captions and messages no animation shows
+249A row manual_panel
+249B sheet car_select/transmission  # the automatic and manual panels and labels
+249B row speed_label
+249C sheet car_select/player_counts  # the numbers of players
+249C row players_2
+249D row players_3_4
+249E row players_4
+249F row players_5_6
+24A0 row players_6
+24A1 sheet car_select/transmission  # the automatic and manual panels and labels
+24A1 row auto_speed_caption
+24A2 row gear_numbers_5
+24A3 row gear_numbers_4
+24A4 row gear_numbers_3
+24A5 row gear_numbers_2
+24A6 row gear_numbers
+24A7 row gear_pointer
+24A8 sheet scenery/goals/finish_banner  # the FINISH banner
+24A8 row finish_banner
+24AD sheet scenery/checkpoints/checkpoint_banner  # the CHECK POINT banner
+24AD row check_point_banner_left
+24B2 row check_point_banner_right
+24B7 sheet scenery/start/start_gate  # the START banner and its posts of the start (stage 0)
+24B7 row start_banner_left
+24B8 row start_banner_right
+24B9 sheet scenery/goals/crowds  # the crowds at the goals
+24B9 row goal_crowd
+24BE row goal_crowd_2
+24C8 sheet scenery/forks/fork_signs  # the signs at the forks, by stage
+24C8 row fork_sign_pre_stage
+24CD row fork_sign_stage_1
+24D2 row fork_sign_stage_2
+24D7 row fork_sign_stage_3
+24DC row fork_sign_stage_4
+24E1 sheet unused/endings/endings  # goal scene pictures no animation shows
+24E1 row bad_boy_woman_standing
+24E6 sheet cars/speed_buster/gestures  # SPEED BUSTER, the red car (model 1): the riders' gestures
+24E6 row passenger_gesture
+24E9 row driver_gesture
+24EB sheet cars/road_monster/gestures  # ROAD MONSTER, the pink car (model 5): the riders' gestures
+24EB row driver_gesture
+24EE row passenger_gesture
+24F0 sheet cars/quick_reactor/gestures  # QUICK REACTOR, the orange car (model 6): the riders' gestures
+24F0 row passenger_gesture
+24F4 sheet cars/wild_chaser/gestures  # WILD CHASER, the green truck (model 7): the riders' gestures
+24F4 row passenger_gesture
+24F6 sheet cars/mad_power/gestures  # MAD POWER, the yellow car (model 0): the riders' gestures
+24F6 row passenger_gesture
+24F8 sheet cars/smooth_operator/gestures  # SMOOTH OPERATOR, the silver car (model 3): the riders' gestures
+24F8 row driver_gesture
+24FB sheet cars/easy_handling/gestures  # EASY HANDLING, the blue car (model 2): the riders' gestures
+24FB row driver_gesture
+24FD sheet route_map/landmarks/animals  # the route map's animals
+24FD row pelican
+2503 sheet route_map/landmarks/land  # the route map's rocks, forests, falls, mountains and snow
+2503 row canyon_rocks
+2504 row red_rocks
+2505 row cacti
+2506 sheet route_map/landmarks/animals  # the route map's animals
+2506 row seal_on_rock
+2508 sheet route_map/landmarks/monuments  # the route map's monuments
+2508 row moai
+2509 row moai_2
+250A row moai_on_grass
+250B sheet route_map/landmarks/land  # the route map's rocks, forests, falls, mountains and snow
+250B row forest
+250C sheet route_map/landmarks/animals  # the route map's animals
+250C row camel_caravan
+2510 row lion
+2511 sheet route_map/landmarks/land  # the route map's rocks, forests, falls, mountains and snow
+2511 row northern_lights
+2512 sheet route_map/landmarks/vehicles  # the route map's trains, boats and sleigh
+2512 row santa_sleigh
+2514 row train
+2516 row train_2
+251D sheet route_map/landmarks/animals  # the route map's animals
+251D row giraffes
+251F row elephants
+2522 sheet route_map/landmarks/land  # the route map's rocks, forests, falls, mountains and snow
+2522 row niagara_falls
+2524 sheet route_map/landmarks/animals  # the route map's animals
+2524 row birds
+2528 sheet route_map/landmarks/land  # the route map's rocks, forests, falls, mountains and snow
+2528 row alps
+2529 sheet route_map/landmarks/vehicles  # the route map's trains, boats and sleigh
+2529 row high_speed_train
+252B sheet route_map/landmarks/land  # the route map's rocks, forests, falls, mountains and snow
+252B row snowy_tree
+252C sheet route_map/landmarks/monuments  # the route map's monuments
+252C row st_basils_cathedral
+252D sheet route_map/landmarks/land  # the route map's rocks, forests, falls, mountains and snow
+252D row snowfall
+2530 row river
+2531 sheet route_map/landmarks/vehicles  # the route map's trains, boats and sleigh
+2531 row boats
+2533 sheet route_map/landmarks/blossom  # the route map's blossoming trees
+2533 row blossom
+2536 sheet route_map/landmarks/vehicles  # the route map's trains, boats and sleigh
+2536 row galleon
+2539 sheet route_map/landmarks/sea  # the route map's sea, waves and islands
+2539 row splash
+253D sheet route_map/landmarks/treasure  # the route map's treasure chests
+253D row treasure_chests
+253F row treasure_chests_2
+2541 sheet route_map/landmarks/sea  # the route map's sea, waves and islands
+2541 row sea
+2543 row palm_and_balloon
+2546 row islands
+2547 row island
+2549 row islands
+254B sheet route_map/landmarks/monuments  # the route map's monuments
+254B row ruins
+254E row ruins_2
+2550 sheet route_map/landmarks/animals  # the route map's animals
+2550 row palms_and_turtles
+2552 sheet route_map/landmarks/monuments  # the route map's monuments
+2552 row eiffel_tower
+2553 row great_wall
+2554 row stone_heads
+2555 row stone_heads_2
+2556 sheet unused/route_map/route_map  # route map pieces no animation shows
+2556 row stone_heads
+2557 sheet scenery/common/sky  # a blimp and a globe balloon
+2557 row globe_balloon
+255D sheet endings/speed_buster/driver  # SPEED BUSTER, the red car (model 1): the driver in the goal scene
+255D row driver_climbing_out
+2561 row driver_crawling
+2565 row driver_crawling_2
+2568 row driver_standing
+2569 row driver_leaping
+256C sheet endings/speed_buster/passenger  # SPEED BUSTER, the red car (model 1): the passenger in the goal scene
+256C row passenger_crouching
+256F row passenger_dancing
+2570 row passenger_crouching
+2574 row passenger_standing
+2575 row passenger_crawling
+257A row passenger_walking
+257E row passenger_cape_spread
+257F row passenger_cape_flying
+2582 sheet endings/speed_buster/actors  # SPEED BUSTER, the red car (model 1): the goal scene's actors
+2582 row runner
+258B row dancers
+2590 row bouquets
+2593 sheet scenery/northern_europe/decorations  # Christmas decorations of Northern Europe (stage 26)
+2593 row christmas_garland
+2598 sheet cars/smooth_operator/couple  # SMOOTH OPERATOR, the silver car (model 3): the couple who drive it
+2598 row couple
+2599 sheet route_map/signs  # START, C.P and FINISH on the route map
+2599 row checkpoint_sign
+25A1 row finish_sign
+25A2 sheet unused/route_map/route_map  # route map pieces no animation shows
+25A2 row flag_pole
+25A3 row flags
+25A6 row flags_2
+25A9 row aeroplane
+25AA row ramp
+25AB sheet route_map/signs  # START, C.P and FINISH on the route map
+25AB row start_sign
+25AC row pennant
+25AD sheet route_map/legs  # the legs of the route on the map
+25AD row fork_leg_2
+25B1 row fork_leg
+25B5 row fork_leg_4
+25B9 row fork_leg_3
+25BD row leg
+25C5 row fork_leg
+25CD sheet unused/route_map/route_map  # route map pieces no animation shows
+25CD row legs
+25DD row leg_piece
+25DE row leg_piece_2
+25DF sheet unused/scenery/vehicles  # vehicles no animation shows
+25DF row vintage_car
+25E0 row vintage_car_2
+25E1 row vintage_car_3
+25E2 row jeep
+25E3 row pickup
+25E4 row pickup_2
+25E5 row pickup_3
+25E6 row tanker_truck_rear
+25FD sheet attract/demo_captions  # the captions of the attract mode's demo
+25FD row players_2_4
+25FE row players_4_6
+25FF row players_6_8
+2600 row landscape
+2606 sheet scenery/northern_europe/santa  # Santa's sleigh and reindeer of Northern Europe (stage 26)
+2606 row reindeer
+261A sheet traffic/animals  # the elephants and ostriches of Kenya
+261A row ostrich
+2629 sheet unused/scenery/kenya  # scenery of Kenya (stage 30) no animation shows
+2629 row calabash
+2631 sheet route_map/landmarks/sea  # the route map's sea, waves and islands
+2631 row waves
+2634 sheet route_map/landmarks/blossom  # the route map's blossoming trees
+2634 row cherry_blossom
+2635 row cherry_blossom_2
+2636 sheet route_map/landmarks/monuments  # the route map's monuments
+2636 row golden_gate_bridge
+2637 sheet hud/checkpoint_board  # the board of times at a checkpoint
+2637 row checkpoint_board
+2638 sheet attract/ignition_key_prompt  # TURN THE IGNITION KEY and the key
+2638 row turn_the_ignition_key
