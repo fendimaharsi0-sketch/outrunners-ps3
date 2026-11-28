@@ -9,8 +9,7 @@ built on [cheviman's decompilation](https://github.com/cheviman/outrunners-decom
 
 ## First run — providing your ROM
 
-1. Get a MAME ROM set named `orunners.zip` (World; `orunnersj.zip` or
-   `orunnersu.zip` also work — any one valid set is enough).
+1. Get your own legal copy MAME ROM set format named `orunners.zip` (World)
 2. Put the `.zip` in the **root** of your PS3 hard drive (`dev_hdd0`) or a
    USB stick (`dev_usb000` or `dev_usb001`). The app checks in that order
    and takes the first valid one.
@@ -34,7 +33,7 @@ exactly where you put it.
 | Cross | Gas |
 | Square | Brake |
 | R1 / L1 | Shift up / down |
-| Start | Start |
+| Start | Start & change BGM|
 | Select | Coin |
 | L3 (player 1) | Service (cabinet button, hold) |
 | R3 (player 1) | Test (operator menu) |
@@ -67,14 +66,12 @@ That produces `build/outrunners-v1.0.pkg`. Two things to know:
 - Audio is resampled from the game's 55,555 Hz to the PS3's 48 kHz port.
 - If a first boot fails, the reason is in the heartbeat log in `USRDIR/`
   (`heartbeat.log`, overwritten each boot).
-- A corrupt extracted `.bin` is not self-healing: delete `assets/` to
+- To Rebuild assets need delete `assets/` to
   force a clean re-extract from `rom/`.
 
 ## Status
 
-v1.0, hardware-tested on a real PS3 (full speed, clean quit). The game code
-and SPU renderer are the same as the verified b42 build; v1.0 differs only
-in packaging (app name, icon, log naming).
+v1.0, hardware-tested on a real PS3 CFW (full speed, clean quit), HEN not tested yet.
 
 ## License
 
