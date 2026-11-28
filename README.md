@@ -1,5 +1,7 @@
 # OutRunners PS3
 
+![OutRunners PS3](icon.png)
+
 A native PS3 port of Sega's 1992 arcade game *OutRunners* (System Multi 32),
 built on [cheviman's decompilation](https://github.com/cheviman/outrunners-decomp)
 — the game's program reconstructed in C, not an emulator. Full speed
