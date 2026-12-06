@@ -71,6 +71,7 @@ typedef struct
 	size_t bytes;
 	named_address *names;
 	size_t name_count;
+	uint32_t piece_cache[256];
 } data_region;
 
 static data_region program = { .folder = "data" }, sound = { .folder = "sound/data" };
@@ -1439,9 +1440,17 @@ static const uint8_t *find(data_region *region, uint32_t address)
 {
 	size_t low = 0, high = region->count;
 	const piece *pieces = region->pieces;
+	const uint32_t cslot = (address >> 6) & 255u;
+	uint32_t cidx;
 
 	if (region->last < region->count && address - pieces[region->last].address < pieces[region->last].size)
 		return pieces[region->last].data + (address - pieces[region->last].address);
+	cidx = region->piece_cache[cslot];
+	if (cidx < region->count && address - pieces[cidx].address < pieces[cidx].size)
+	{
+		region->last = cidx;
+		return pieces[cidx].data + (address - pieces[cidx].address);
+	}
 	while (low < high)
 	{
 		const size_t middle = (low + high) / 2;
@@ -1454,6 +1463,7 @@ static const uint8_t *find(data_region *region, uint32_t address)
 	if (low == 0 || address - pieces[low - 1].address >= pieces[low - 1].size)
 		return NULL;
 	region->last = low - 1;
+	region->piece_cache[cslot] = (uint32_t)(low - 1);
 	return pieces[low - 1].data + (address - pieces[low - 1].address);
 }
 

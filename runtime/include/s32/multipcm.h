@@ -86,6 +86,7 @@ typedef struct multipcm
 {
 	uint8_t (*read)(uint32_t address);    /* a byte of the sample ROM, 22 bits of address */
 	float rate;                           /* samples a second */
+	const uint8_t *banks[4];              /* optional four 512 KB windows in 0..0x1FFFFF; NULL uses read() */
 	multipcm_voice voices[MULTIPCM_VOICES];
 	int current_voice;
 	uint8_t address;

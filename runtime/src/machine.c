@@ -72,18 +72,34 @@ static uint8_t *plain_memory(uint32_t address, uint32_t *mask)
 	}
 }
 
-static bool plain_read(uint32_t address, unsigned size, uint32_t *value)
+static inline bool plain_read(uint32_t address, unsigned size, uint32_t *value)
 {
 	uint32_t mask;
 	const uint8_t *memory = plain_memory(address, &mask);
+	uint32_t off;
 	uint8_t bytes[4];
 	uint16_t half;
 
 	if (!memory)
 		return false;
+	off = address & mask;
+	if (off + size <= mask + 1)
+	{
+		s32_order_loaded(&memory[off], size);
+		if (size == 1)
+			*value = memory[off];
+		else if (size == 2)
+		{
+			memcpy(&half, &memory[off], sizeof(half));
+			*value = half;
+		}
+		else
+			memcpy(value, &memory[off], sizeof(*value));
+		return true;
+	}
 	for (unsigned index = 0; index < size; index++)
 		bytes[index] = memory[(address + index) & mask];
-	s32_order_loaded(&memory[address & mask], size);
+	s32_order_loaded(&memory[off], size);
 	if (size == 1)
 		*value = bytes[0];
 	else if (size == 2)
@@ -96,20 +112,33 @@ static bool plain_read(uint32_t address, unsigned size, uint32_t *value)
 	return true;
 }
 
-static bool plain_write(uint32_t address, unsigned size, uint32_t value)
+static inline bool plain_write(uint32_t address, unsigned size, uint32_t value)
 {
 	uint32_t mask;
 	uint8_t *memory = plain_memory(address, &mask);
+	uint32_t off;
 	uint8_t bytes[4];
 	const uint16_t half = (uint16_t)value;
 	const uint8_t byte = (uint8_t)value;
 
 	if (!memory)
 		return false;
+	off = address & mask;
+	if (off + size <= mask + 1)
+	{
+		if (size == 1)
+			memory[off] = byte;
+		else if (size == 2)
+			memcpy(&memory[off], &half, sizeof(half));
+		else
+			memcpy(&memory[off], &value, sizeof(value));
+		s32_order_stored(&memory[off], size);
+		return true;
+	}
 	memcpy(bytes, size == 1 ? (const void *)&byte : size == 2 ? (const void *)&half : (const void *)&value, size);
 	for (unsigned index = 0; index < size; index++)
 		memory[(address + index) & mask] = bytes[index];
-	s32_order_stored(&memory[address & mask], size);
+	s32_order_stored(&memory[off], size);
 	return true;
 }
 

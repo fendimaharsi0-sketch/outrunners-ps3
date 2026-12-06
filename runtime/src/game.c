@@ -229,10 +229,17 @@ static void switch_task(void)
 
 void call_code(uint32_t address)
 {
+	static struct { uint32_t key; void (*fn)(void); } cache[1024];
 	const uint32_t key = address & 0xffffff;
+	const uint32_t slot = (key ^ (key >> 10)) & 1023u;
 	size_t low = 0;
 	size_t high = game_code_count;
 
+	if (cache[slot].key == key && cache[slot].fn)
+	{
+		cache[slot].fn();
+		return;
+	}
 	while (low < high)
 	{
 		const size_t middle = (low + high) / 2;
@@ -243,6 +250,8 @@ void call_code(uint32_t address)
 	}
 	if (low < game_code_count && game_code[low].address == key)
 	{
+		cache[slot].key = key;
+		cache[slot].fn = game_code[low].function;
 		game_code[low].function();
 		return;
 	}

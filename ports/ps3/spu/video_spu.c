@@ -162,20 +162,23 @@ spu_video_ctl ctl;
    bitmap rows (8bpp: 37 rows x 512B = 19). Analytic worst 42 pages; the buffer holds 48.
    Text graphics do NOT go through this map: they are gathered as 32B strips into
    ls_text_strips (design 5.2/6.4). Tile pens do not go through it either (repacked buffer). */
-static uint8_t ls_vram[SPU_VIDEO_VRAM_PAGES * 1024];
-static uint16_t ls_mixer[SCREENS][64];         /* 256 B: the mixer regs, 0x40/screen */
-static uint16_t ls_palette[SCREENS][0x4000];   /* 64 KB: the full palette (union is Slice 3) */
-static uint8_t ls_tile_strips[SPU_VIDEO_TILE_STRIPS * 16];  /* 16 KB: tile rows, 16 B each */
-static uint8_t ls_text_strips[SPU_VIDEO_TEXT_STRIPS * 32];  /* 16 KB: text chars, 32 B each */
-/* The gather's sorted keys (one per strip) and DMA lists, one per kind. The list element's
-   position is the strip's slot: list[i] fills ls_*_strips[i * size]. */
-static uint32_t tile_keys[SPU_VIDEO_TILE_STRIPS];
-static mfc_list_element_t tile_list[SPU_VIDEO_TILE_STRIPS];
+#define ROW_TILE_STRIPS 432
+#define TILE_HT_SIZE    1024
+#define LS_VRAM_PAGES   44
+
+static uint8_t ls_vram[LS_VRAM_PAGES * 1024] __attribute__((aligned(16)));
+static uint16_t ls_mixer[SCREENS][64] __attribute__((aligned(16)));         /* 256 B: the mixer regs, 0x40/screen */
+static uint16_t ls_palette[SCREENS][0x4000] __attribute__((aligned(16)));   /* 64 KB: the full palette (union is Slice 3) */
+static uint8_t ls_tile_strips[2][ROW_TILE_STRIPS * 16] __attribute__((aligned(16)));  /* double-buffered tile rows, 16 B each */
+static uint8_t ls_text_strips[SPU_VIDEO_TEXT_STRIPS * 32] __attribute__((aligned(16)));  /* 16 KB: text chars, 32 B each */
+/* Hash table for O(1) tile strip dedup & lookup ((key << 10) | slot), plus double-buffered DMA lists. */
+static uint32_t tile_ht[TILE_HT_SIZE] __attribute__((aligned(16)));
+static mfc_list_element_t tile_list[2][ROW_TILE_STRIPS] __attribute__((aligned(16)));
 static uint32_t text_keys[SPU_VIDEO_TEXT_STRIPS];
 static mfc_list_element_t text_list[SPU_VIDEO_TEXT_STRIPS];
-static uint16_t ls_sprites[SCREENS][8][WIDTH]; /* 13,312 B: sprite rows, per chunk */
+static uint16_t ls_sprites[SCREENS][8][WIDTH] __attribute__((aligned(16))); /* 13,312 B: sprite rows, per chunk */
 static uint32_t ls_output[SCREENS][8][WIDTH] __attribute__((aligned(16)));  /* 26,624 B: output rows, per chunk (b35: 16-aligned so the vector blit can load quads) */
-static uint16_t fuse_rows[LAYERS][WIDTH] __attribute__((aligned(16)));  /* 6,656 B: the fuse's scratch rows — and the b22 blit row: dead after a chunk's mix, reused as the u32 scratch for one scaled row (widest: 416 px x 4 x 4 B = exactly this size) */
+static uint16_t fuse_rows[LAYERS][WIDTH] __attribute__((aligned(16)));  /* 6,656 B: the fuse's scratch rows */
 static area visible;                          /* 320 or 416 x 224 */
 
 /* The control block's main-RAM address (main()'s argument): the SPU DMAs the block in from
@@ -200,9 +203,13 @@ typedef struct mix_state mix_state;
 
 /* Tags: inputs (band + chunk gathers), outputs, and the control block. Fire-and-forget
    issue + an explicit wait at the phase boundary, so a batch of small DMAs overlaps. */
-#define DMA_TAG_IN  1
-#define DMA_TAG_OUT 2
-#define DMA_TAG_CTL 3
+#define DMA_TAG_IN    1
+#define DMA_TAG_OUT   2
+#define DMA_TAG_CTL   3
+#define DMA_TAG_TRACE 4
+#define DMA_TAG_TILE0 5
+#define DMA_TAG_TILE1 6
+#define DMA_TAG_OUT2  7
 
 static void wait_tag(unsigned t)
 {
@@ -218,6 +225,11 @@ static void dma_get(void *ls, uint64_t ea, uint32_t size)
 static void dma_put(const void *ls, uint64_t ea, uint32_t size)
 {
 	mfc_put((void *)ls, ea, size, DMA_TAG_OUT, 0, 0);
+}
+
+static inline void dma_put_tag(const void *ls, uint64_t ea, uint32_t size, unsigned tag)
+{
+	mfc_put((void *)ls, ea, size, tag, 0, 0);
 }
 
 static void dma_wait_in(void)
@@ -248,7 +260,7 @@ static void dma_put_ctl(void)
    error (extra = the error code). Word 1 is decrementer ticks since main
    entry (timebase 80 MHz, so / 80 = us); word 2 is ctl.seq (the previous
    frame's until the new control block is in). */
-#define DMA_TAG_TRACE 4
+/* Stages: 1 main entered, 2 signal ... */
 #define TRACE_SLOTS   16
 static uint64_t trace_ea;
 static uint32_t trace_next;
@@ -293,24 +305,22 @@ static int shift_down(int value, int count)
 /* A VRAM word, by word index: the page map turns the absolute page into the slot the PPU
    DMA'd it to. A missing page (0xFF) is a PPU bug — there is deliberately no check here,
    this runs once per pixel. */
-static uint16_t video_word(uint32_t index)
+static inline uint16_t video_word(uint32_t index)
 {
 	const uint32_t at = index & 0xffff;
 	const uint32_t slot = desc.vram_page_map[at >> 9];
-	uint16_t word;
 
-	memcpy(&word, &ls_vram[slot * 1024 + (at & 0x1ff) * 2], sizeof(word));
-	return word;
+	return *(const uint16_t *)&ls_vram[(slot << 10) | ((at & 0x1ff) << 1)];
 }
 
 /* A VRAM byte, by byte address (text graphics and the bitmap layer). Same page map as
    video_word: the PPU puts the pages the chunk's bytes live in into ls_vram. */
-static uint8_t video_byte(uint32_t address)
+static inline uint8_t video_byte(uint32_t address)
 {
 	const uint32_t at = (address ^ S32_BYTE_LANE) & (S32_VIDEO_RAM_SIZE - 1);
 	const uint32_t slot = desc.vram_page_map[at >> 10];
 
-	return ls_vram[slot * 1024 + (at & 0x3ff)];
+	return ls_vram[(slot << 10) | (at & 0x3ff)];
 }
 
 /* A register of the tilemap chip, by its offset from 0x31FF00 */
@@ -333,8 +343,9 @@ static uint16_t mixer_register(int screen, uint32_t offset)
    the chunk renders. */
 static int tile_strip_count;
 static int text_strip_count;
+static const uint8_t *cur_tile_strips;
 
-/* Binary search over the sorted keys: the slot of a strip, or -1 if the gather missed it. */
+/* Binary search over the sorted text keys: the slot of a strip, or -1 if the gather missed it. */
 static int strip_slot(const uint32_t *keys, int count, uint32_t key)
 {
 	int lo = 0, hi = count - 1;
@@ -353,55 +364,25 @@ static int strip_slot(const uint32_t *keys, int count, uint32_t key)
 	return -1;
 }
 
-/* The slot of a tile row's 16-byte strip in ls_tile_strips. The key packs the tile and the
-   row in the tile (tile*16 + row): the gather enumerates exactly the (tile, row) pairs the
-   render touches, so a miss is an internal error, not a case to paper over. */
-static int tile_slot(uint32_t tile, int row)
+/* O(1) hash lookup for tile strips gathered into tile_ht for the current row. */
+static inline int tile_slot(uint32_t tile, int row)
 {
-	const int slot = strip_slot(tile_keys, tile_strip_count, tile * 16 + (uint32_t)row);
+	const uint32_t key = (tile << 4) | (uint32_t)row;
+	uint32_t h = (key * 2654435761u) >> 22;
 
-	if (slot < 0)
-		gather_miss = 1;
-	return slot;
-}
-
-/* The pen (0-15) of a pixel of a 16x16 tile */
-static int tile_pen(uint32_t tile, int x, int y)
-{
-	/* consecutive pixels of a tile share its strip: the search runs once per tile, not
-	   once per pixel. The impossible initial tile forces the first lookup. */
-	static uint32_t last_tile = 0xffffffffu;
-	static int last_row, last_slot;
-	int slot;
-
-	/* tile is always below tile_count here (bank 0-3, cell 13 bits), so the modulo is a no-op —
-	   but the PPU has no hardware divide, and a software divide per pixel cost ~25-30% of the
-	   draw. Keep the modulo only for the (never-taken) overflow case. */
-	if (tile >= desc.tile_count)
-		tile %= desc.tile_count;
-	if (tile != last_tile || y != last_row)
+	for (;;)
 	{
-		last_tile = tile;
-		last_row = y;
-		last_slot = tile_slot(tile, y);
+		const uint32_t entry = tile_ht[h];
+
+		if (entry == 0xffffffffu)
+		{
+			gather_miss = 1;
+			return -1;
+		}
+		if ((entry >> 10) == key)
+			return (int)(entry & 0x3ffu);
+		h = (h + 1u) & (TILE_HT_SIZE - 1u);
 	}
-	slot = last_slot;
-	if (slot < 0)
-		return 0;
-	return ls_tile_strips[slot * 16 + x];
-}
-
-/* A pixel of a tilemap page (32 x 16 cells, 512 x 256 pixels). A cell is the tile number (13 bits, the
-   bank above them), its color (bits 4-12, over the number) and its flips (bit 14 x, bit 15 y). */
-static uint16_t page_pixel(int page, int bank, int y, int x)
-{
-	const uint16_t cell = video_word((uint32_t)page << 9 | (uint32_t)(y >> 4) << 5 | (uint32_t)(x >> 4));
-	const uint32_t tile = (uint32_t)bank << 13 | (cell & 0x1fff);
-	const int column = (cell & 0x4000) ? 15 - (x & 15) : (x & 15);
-	const int line = (cell & 0x8000) ? 15 - (y & 15) : (y & 15);
-	const int pen = tile_pen(tile, column, line);
-
-	return pen ? (uint16_t)(((cell >> 4) & 0x1ff) << 4 | pen) : 0;
 }
 
 /* The slot of a text character's 32-byte strip in ls_text_strips. */
@@ -664,29 +645,12 @@ static void flips_of(int number, bool *flip_x, bool *flip_y)
    draw_row_into is draw_row's loop (video.c), but into a caller-owned row instead of a layer buffer:
    identical run-walking, identical pixels. The empty[] bookkeeping is not needed — a row of zeros
    mixes exactly like the transparent row. */
-typedef uint16_t (*pixel_source)(const void *row, int x);
+/* ---- inlined layer row drawers (zero indirect pixel calls) ---- */
 
-static void draw_row_into(uint16_t *pixels, const uint16_t *runs, bool drawn, pixel_source pixel, const void *row)
+static inline void clear_span(uint16_t *pixels, int x0, int x1)
 {
-	const uint16_t *_runs = runs;
-	bool _drawn = drawn;
-	const void *_row = row;
-
-	for (;; _runs++, _drawn = !_drawn)
-	{
-		if (_drawn)
-		{
-			for (int _x = _runs[0]; _x < _runs[1] && _x < WIDTH; _x++)
-				pixels[_x] = pixel(_row, _x);
-		}
-		else
-		{
-			for (int _x = _runs[0]; _x < _runs[1] && _x < WIDTH; _x++)
-				pixels[_x] = 0;
-		}
-		if (_runs[1] > visible.right)
-			break;
-	}
+	for (int x = x0; x < x1; x++)
+		pixels[x] = 0;
 }
 
 typedef struct zoomed_row
@@ -697,14 +661,6 @@ typedef struct zoomed_row
 	uint32_t x_start;   /* source column at the left edge, 12.20 */
 	uint32_t x_step;
 } zoomed_row;
-
-static uint16_t zoomed_pixel(const void *source, int x)
-{
-	const zoomed_row *row = (const zoomed_row *)source;
-	const uint32_t column = row->x_start + row->x_step * (uint32_t)(x - visible.left);
-
-	return page_pixel(row->pages[(column >> 29) & 1], row->bank, row->line, (column >> 20) & 0x1ff);
-}
 
 /* NBG0/NBG1: draw_zoomed's frame setup, kept so one row can be drawn on its own. source_y is the
    source row at visible.top (after the flips); it steps by y_step a row, so the row's source
@@ -774,28 +730,66 @@ static void zoomed_row_into(const zoomed_setup *setup, int y, uint16_t *out)
 {
 	const uint32_t source_y = setup->source_y + setup->y_step * (uint32_t)(y - visible.top);
 	const int half = (source_y >> 27) & 2;
-	const zoomed_row row = { { setup->pages[half], setup->pages[half + 1] }, setup->bank, (source_y >> 20) & 0xff,
-		setup->x_start, setup->x_step };
+	const int row_line = (source_y >> 20) & 0xff;
+	const int pages[2] = { setup->pages[half], setup->pages[half + 1] };
+	const int bank = setup->bank;
+	const uint32_t x_start = setup->x_start;
+	const uint32_t x_step = setup->x_step;
+	const uint32_t cell_y_base = (uint32_t)(row_line >> 4) << 5;
 	uint16_t scratch[16];
+	const uint16_t *runs = clip_runs_for_row(&setup->clip, y, scratch);
+	bool drawn = setup->first_drawn;
+	uint32_t prev_cell_id = 0xffffffffu;
+	uint16_t prev_cell = 0;
+	const uint8_t *prev_strip = NULL;
+	uint16_t prev_color = 0;
 
-	draw_row_into(out, clip_runs_for_row(&setup->clip, y, scratch), setup->first_drawn, zoomed_pixel, &row);
-}
+	for (;; runs++, drawn = !drawn)
+	{
+		const int rx0 = runs[0];
+		const int rx1 = runs[1] < WIDTH ? runs[1] : WIDTH;
 
-typedef struct scrolled_row
-{
-	int pages[2];
-	int bank;
-	int line;
-	int x_start;        /* source column at the left edge */
-	int x_step;
-} scrolled_row;
+		if (drawn)
+		{
+			uint32_t column = x_start + x_step * (uint32_t)(rx0 - visible.left);
 
-static uint16_t scrolled_pixel(const void *source, int x)
-{
-	const scrolled_row *row = (const scrolled_row *)source;
-	const uint32_t column = (uint32_t)(row->x_start + row->x_step * (x - visible.left));
+			for (int x = rx0; x < rx1; x++, column += x_step)
+			{
+				const uint32_t src_x = (column >> 20) & 0x1ff;
+				const uint32_t cell_id = ((column >> 29) & 1u) << 5 | (src_x >> 4);
 
-	return page_pixel(row->pages[(column >> 9) & 1], row->bank, row->line, column & 0x1ff);
+				if (cell_id != prev_cell_id)
+				{
+					const int page = pages[(column >> 29) & 1];
+					const uint16_t cell = video_word((uint32_t)page << 9 | cell_y_base | (src_x >> 4));
+					uint32_t tile = (uint32_t)bank << 13 | (cell & 0x1fff);
+					const int line = (cell & 0x8000) ? 15 - (row_line & 15) : (row_line & 15);
+					int slot;
+
+					if (tile >= desc.tile_count)
+						tile %= desc.tile_count;
+					slot = tile_slot(tile, line);
+					prev_cell_id = cell_id;
+					prev_cell = cell;
+					prev_strip = slot >= 0 ? &cur_tile_strips[slot * 16] : NULL;
+					prev_color = (uint16_t)(((cell >> 4) & 0x1ff) << 4);
+				}
+				if (prev_strip)
+				{
+					const int col = (prev_cell & 0x4000) ? 15 - (int)(src_x & 15) : (int)(src_x & 15);
+					const uint8_t pen = prev_strip[col];
+
+					out[x] = pen ? (uint16_t)(prev_color | pen) : 0;
+				}
+				else
+					out[x] = 0;
+			}
+		}
+		else
+			clear_span(out, rx0, rx1);
+		if (runs[1] > visible.right)
+			break;
+	}
 }
 
 /* NBG2/NBG3: draw_scrolled's frame setup, kept so one row can be drawn on its own. */
@@ -838,20 +832,74 @@ static void scrolled_row_into(const scrolled_setup *setup, int y, uint16_t *out)
 {
 	const int line = setup->flip_y ? visible.bottom - y : y;
 	int source_y = setup->y_scroll + line;
-	scrolled_row row;
+	int row_x_start = (setup->flip_x ? visible.right : visible.left) + setup->x_scroll;
+	const int x_step = setup->flip_x ? -1 : 1;
+	int pages[2];
+	int row_line;
+	const int bank = setup->bank;
 	uint16_t scratch[16];
+	const uint16_t *runs;
+	bool drawn = setup->first_drawn;
 
-	row.x_start = (setup->flip_x ? visible.right : visible.left) + setup->x_scroll;
-	row.x_step = setup->flip_x ? -1 : 1;
 	if (setup->row_scroll)
-		row.x_start += video_word(setup->table + (uint32_t)line) & 0x3ff;
+		row_x_start += video_word(setup->table + (uint32_t)line) & 0x3ff;
 	if (setup->row_select)
 		source_y = (setup->y_scroll + video_word(setup->table + 0x200 + (uint32_t)line)) & 0x1ff;
-	row.pages[0] = setup->pages[(source_y >> 7) & 2];
-	row.pages[1] = setup->pages[((source_y >> 7) & 2) + 1];
-	row.bank = setup->bank;
-	row.line = source_y & 0xff;
-	draw_row_into(out, clip_runs_for_row(&setup->clip, y, scratch), setup->first_drawn, scrolled_pixel, &row);
+	pages[0] = setup->pages[(source_y >> 7) & 2];
+	pages[1] = setup->pages[((source_y >> 7) & 2) + 1];
+	row_line = source_y & 0xff;
+	runs = clip_runs_for_row(&setup->clip, y, scratch);
+
+	for (;; runs++, drawn = !drawn)
+	{
+		const int rx0 = runs[0];
+		const int rx1 = runs[1] < WIDTH ? runs[1] : WIDTH;
+
+		if (drawn)
+		{
+			const uint32_t cell_y_base = (uint32_t)(row_line >> 4) << 5;
+			int x = rx0;
+
+			while (x < rx1)
+			{
+				const uint32_t col = (uint32_t)(row_x_start + x_step * (x - visible.left));
+				const int page = pages[(col >> 9) & 1];
+				const uint16_t cell = video_word((uint32_t)page << 9 | cell_y_base | ((col >> 4) & 0x1f));
+				uint32_t tile = (uint32_t)bank << 13 | (cell & 0x1fff);
+				const int tile_line = (cell & 0x8000) ? 15 - (row_line & 15) : (row_line & 15);
+				int slot;
+				int run = x_step > 0 ? (int)(16u - (col & 15u)) : (int)((col & 15u) + 1u);
+
+				if (x + run > rx1)
+					run = rx1 - x;
+				if (tile >= desc.tile_count)
+					tile %= desc.tile_count;
+				slot = tile_slot(tile, tile_line);
+				if (slot >= 0)
+				{
+					const uint8_t *strip = &cur_tile_strips[slot * 16];
+					const uint16_t color_base = (uint16_t)(((cell >> 4) & 0x1ff) << 4);
+					const int fx = (cell & 0x4000) != 0;
+					int c0 = fx ? 15 - (int)(col & 15u) : (int)(col & 15u);
+					const int dc = (fx ^ (x_step < 0)) ? -1 : 1;
+
+					for (int k = 0; k < run; k++, c0 += dc)
+					{
+						const uint8_t pen = strip[c0];
+
+						out[x + k] = pen ? (uint16_t)(color_base | pen) : 0;
+					}
+				}
+				else
+					clear_span(out, x, x + run);
+				x += run;
+			}
+		}
+		else
+			clear_span(out, rx0, rx1);
+		if (runs[1] > visible.right)
+			break;
+	}
 }
 
 /* The text layer: draw_text's per-row loop, into a scratch row. */
@@ -863,8 +911,54 @@ struct text_setup
 
 static void text_row_into(const text_setup *setup, int y, uint16_t *out)
 {
+	const uint16_t control = setup->control;
+	const uint32_t page_base = (uint32_t)((control >> 4) & 0x1f) << 11;
+	const uint32_t bank_bits = (uint32_t)(control & 7) << 9;
+
+	if (!setup->flip)
+	{
+		const uint32_t cy_base = page_base | ((uint32_t)(y >> 3) << 6);
+		const int off = (y & 7) * 4;
+		uint32_t last_char = 0xffffffffu;
+		int last_slot = -1;
+
+		for (int x = visible.left; x <= visible.right; x += 8)
+		{
+			const uint16_t cell = video_word(cy_base | (uint32_t)(x >> 3));
+			const uint32_t character = bank_bits | (cell & 0x1ff);
+			const uint16_t pal = (uint16_t)(((cell >> 9) & 0x7f) << 4);
+			const uint8_t *strip;
+
+			if (character != last_char)
+			{
+				last_char = character;
+				last_slot = text_slot(character);
+			}
+			if (last_slot < 0)
+			{
+				clear_span(out, x, x + 8);
+				continue;
+			}
+			strip = &ls_text_strips[last_slot * 32 + off];
+			if (*(const uint32_t *)strip == 0)
+			{
+				clear_span(out, x, x + 8);
+				continue;
+			}
+			for (int k = 0; k < 4; k++)
+			{
+				const uint8_t v = strip[k ^ (int)S32_BYTE_LANE];
+				const uint8_t p0 = v >> 4;
+				const uint8_t p1 = v & 0x0f;
+
+				out[x + k * 2] = p0 ? (uint16_t)(pal | p0) : 0;
+				out[x + k * 2 + 1] = p1 ? (uint16_t)(pal | p1) : 0;
+			}
+		}
+		return;
+	}
 	for (int x = visible.left; x <= visible.right; x++)
-		out[x] = setup->flip ? text_pixel(setup->control, 255 - y, 511 - x) : text_pixel(setup->control, y, x);
+		out[x] = text_pixel(control, 255 - y, 511 - x);
 }
 
 typedef struct bitmap_row
@@ -874,21 +968,6 @@ typedef struct bitmap_row
 	int color;
 	bool bits8;
 } bitmap_row;
-
-static uint16_t bitmap_pixel(const void *source, int x)
-{
-	const bitmap_row *row = (const bitmap_row *)source;
-	const int column = (x + row->x_scroll) & 0x1ff;
-	int pixel;
-
-	if (row->bits8)
-	{
-		pixel = video_byte(row->start + (uint32_t)column) + row->color;
-		return (pixel & 0xff) ? (uint16_t)pixel : 0;
-	}
-	pixel = ((video_word(row->start + (uint32_t)column / 4) >> (4 * (column & 3))) & 0x0f) + row->color;
-	return (pixel & 0x0f) ? (uint16_t)pixel : 0;
-}
 
 /* The bitmap layer: draw_bitmap's frame setup, kept so one row can be drawn on its own. */
 struct bitmap_setup
@@ -913,13 +992,47 @@ static void bitmap_setup_for_layer(bitmap_setup *setup)
 
 static void bitmap_row_into(const bitmap_setup *setup, int y, uint16_t *out)
 {
-	const bitmap_row row = {
-		setup->bits8 ? 512 * (uint32_t)((y + setup->y_scroll) & 0xff) : 128 * (uint32_t)((y + setup->y_scroll) & 0x1ff),
-		setup->x_scroll, setup->color, setup->bits8
-	};
+	const uint32_t start = setup->bits8 ? 512 * (uint32_t)((y + setup->y_scroll) & 0xff) : 128 * (uint32_t)((y + setup->y_scroll) & 0x1ff);
+	const int x_scroll = setup->x_scroll;
+	const int color = setup->color;
+	const bool bits8 = setup->bits8;
 	uint16_t scratch[16];
+	const uint16_t *runs = clip_runs_for_row(&setup->clip, y, scratch);
+	bool drawn = setup->first_drawn;
 
-	draw_row_into(out, clip_runs_for_row(&setup->clip, y, scratch), setup->first_drawn, bitmap_pixel, &row);
+	for (;; runs++, drawn = !drawn)
+	{
+		const int rx0 = runs[0];
+		const int rx1 = runs[1] < WIDTH ? runs[1] : WIDTH;
+
+		if (drawn)
+		{
+			if (bits8)
+			{
+				for (int x = rx0; x < rx1; x++)
+				{
+					const int column = (x + x_scroll) & 0x1ff;
+					const int pixel = video_byte(start + (uint32_t)column) + color;
+
+					out[x] = (pixel & 0xff) ? (uint16_t)pixel : 0;
+				}
+			}
+			else
+			{
+				for (int x = rx0; x < rx1; x++)
+				{
+					const int column = (x + x_scroll) & 0x1ff;
+					const int pixel = ((video_word(start + (uint32_t)column / 4) >> (4 * (column & 3))) & 0x0f) + color;
+
+					out[x] = (pixel & 0x0f) ? (uint16_t)pixel : 0;
+				}
+			}
+		}
+		else
+			clear_span(out, rx0, rx1);
+		if (runs[1] > visible.right)
+			break;
+	}
 }
 
 /* The backdrop: draw_backdrop's per-row color, into a scratch row. The flip maps the row the layer
@@ -933,11 +1046,19 @@ struct backdrop_setup
 
 static void backdrop_row_into(const backdrop_setup *setup, int y, uint16_t *out)
 {
-	const int color = (setup->control & 0x1e00) +
-		(bit(setup->control, 15) ? (setup->control + (setup->flip ? visible.bottom - y : y)) & 0x1ff : 0);
+	const uint16_t color = (uint16_t)((setup->control & 0x1e00) +
+		(bit(setup->control, 15) ? (setup->control + (setup->flip ? visible.bottom - y : y)) & 0x1ff : 0));
+#ifdef __SPU__
+	const vec_ushort8 vcol = spu_splats(color);
+	vec_ushort8 *vout = (vec_ushort8 *)out;
+	const int n = (visible.right + 1 + 7) >> 3;
 
+	for (int i = 0; i < n; i++)
+		vout[i] = vcol;
+#else
 	for (int x = visible.left; x <= visible.right; x++)
-		out[x] = (uint16_t)color;
+		out[x] = color;
+#endif
 }
 
 /* The per-frame setup structs and mixer states: file-scope statics, not stack locals (see the
@@ -1056,7 +1177,7 @@ static const mix_layer *top_layer(const mix_layer *entry, const uint16_t *const 
 	}
 }
 
-static uint16_t palette_color(int screen, const mix_layer *entry, int pixel)
+static inline uint16_t palette_color(int screen, const mix_layer *entry, int pixel)
 {
 	return ls_palette[screen][(entry->palette_base + ((pixel >> entry->shift) & 0xfff0) + (pixel & 0x0f)) & 0x3fff];
 }
@@ -1073,6 +1194,7 @@ struct mix_state
 	uint8_t sprite_flips;
 	int offsets[3][3];
 	mix_layer orders[16][8];
+	mix_layer orders_nosprite[8];
 	int sprite_y;
 	int sprite_dy;
 	/* SPU: the sprite rows and output rows for this chunk, in LS. video.c indexes
@@ -1142,6 +1264,9 @@ static void mix_setup(int screen, int drawn, mix_state *state)
 				sorted[index] = swap;
 			}
 
+	for (int index = 0; index < count; index++)
+		state->orders_nosprite[index] = sorted[index];
+
 	/* each sprite group goes in above the first layer of a lower priority */
 	for (int group = 0; group <= grouping.mask; group++)
 	{
@@ -1172,6 +1297,22 @@ static void mix_setup(int screen, int drawn, mix_state *state)
 	state->sprite_dy = bit(state->sprite_flips, 1) ? -1 : 1;
 }
 
+static inline int clamp31(int v)
+{
+	v &= ~(v >> 31);
+	return (v | ((31 - v) >> 31)) & 31;
+}
+
+static inline const mix_layer *top_layer_nosprite(const mix_layer *entry, const uint16_t *const *rows, int x, int *pixel)
+{
+	for (;; entry++)
+	{
+		*pixel = rows[entry->index][x] & 0x1fff;
+		if (*pixel != 0 || entry->index == LAYER_BACKDROP)
+			return entry;
+	}
+}
+
 /* One row of a screen's frame, from the rows its layers drew for it (the fuse's scratch rows) —
    the body of mix()'s row loop, unchanged, except the sprite row and the output row come from
    this chunk's LS buffers (state->sprite_rows / state->out_base) instead of the whole-frame
@@ -1181,50 +1322,51 @@ static void mix_row(mix_state *state, int screen, int y, const uint16_t *const *
 	const uint16_t *rows[LAYERS];
 	int sprite_x = bit(state->sprite_flips, 0) ? visible.right : visible.left;
 	const int sprite_dx = bit(state->sprite_flips, 0) ? -1 : 1;
+	uint32_t * __restrict__ out_row = state->out_base + (size_t)(y - state->out_y0) * WIDTH;
+	const uint16_t * __restrict__ srow = state->sprite_rows + (size_t)(state->sprite_y - state->sprite_base) * WIDTH;
 
 	for (int index = LAYER_TEXT; index <= LAYER_BITMAP; index++)
 		rows[index] = layer_rows[index];
-	rows[LAYER_SPRITES] = state->sprite_rows + (size_t)(state->sprite_y - state->sprite_base) * WIDTH;
+	rows[LAYER_SPRITES] = srow;
 	rows[LAYER_BACKDROP] = layer_rows[LAYER_BACKDROP];
 
-		for (int x = visible.left; x <= visible.right; x++, sprite_x += sprite_dx)
-		{
-			const int sprite_pixel = rows[LAYER_SPRITES][sprite_x];
-			const int group = (sprite_pixel >> state->grouping.shift) & state->grouping.mask;
-			int shadow = 0;
-			int pixel;
-			const mix_layer *first = top_layer(state->orders[group], rows, x, sprite_pixel, state->shadow_mask, state->sprite_bits,
+	for (int x = visible.left; x <= visible.right; x++, sprite_x += sprite_dx)
+	{
+		const int sprite_pixel = srow[sprite_x];
+		const int group = (sprite_pixel >> state->grouping.shift) & state->grouping.mask;
+		int shadow = 0;
+		int pixel;
+		const mix_layer *first = (sprite_pixel == 0xffff)
+			? top_layer_nosprite(state->orders_nosprite, rows, x, &pixel)
+			: top_layer(state->orders[group], rows, x, sprite_pixel, state->shadow_mask, state->sprite_bits,
 				state->shadow_pen, &pixel, &shadow);
-			uint16_t color = palette_color(screen, first, pixel);
-			int red = (color & 0x1f) + state->offsets[first->offsets][0];
-			int green = ((color >> 5) & 0x1f) + state->offsets[first->offsets][1];
-			int blue = ((color >> 10) & 0x1f) + state->offsets[first->offsets][2];
+		uint16_t color = palette_color(screen, first, pixel);
+		int red = (color & 0x1f) + state->offsets[first->offsets][0];
+		int green = ((color >> 5) & 0x1f) + state->offsets[first->offsets][1];
+		int blue = ((color >> 10) & 0x1f) + state->offsets[first->offsets][2];
 
-			if (first->blend != 0)
-			{
-				int below;
-				const mix_layer *second = top_layer(first + 1, rows, x, sprite_pixel, state->shadow_mask, state->sprite_bits,
-					state->shadow_pen, &below, &shadow);
+		if (__builtin_expect(first->blend != 0, 0))
+		{
+			int below;
+			const mix_layer *second = top_layer(first + 1, rows, x, sprite_pixel, state->shadow_mask, state->sprite_bits,
+				state->shadow_pen, &below, &shadow);
 
-				if (bit(first->blend, second->index) && (second->index != LAYER_SPRITES || bit(first->sprite_blend, group)))
-				{
-					color = palette_color(screen, second, below);
-					red = shift_down(red * (7 - state->blend_factor) + ((color & 0x1f) + state->offsets[second->offsets][0]) * (state->blend_factor + 1), 3);
-					green = shift_down(green * (7 - state->blend_factor) + (((color >> 5) & 0x1f) + state->offsets[second->offsets][1]) * (state->blend_factor + 1), 3);
-					blue = shift_down(blue * (7 - state->blend_factor) + (((color >> 10) & 0x1f) + state->offsets[second->offsets][2]) * (state->blend_factor + 1), 3);
-				}
-			}
-			if (shadow)
+			if (bit(first->blend, second->index) && (second->index != LAYER_SPRITES || bit(first->sprite_blend, group)))
 			{
-				red = shift_down(red, 1);
-				green = shift_down(green, 1);
-				blue = shift_down(blue, 1);
+				color = palette_color(screen, second, below);
+				red = shift_down(red * (7 - state->blend_factor) + ((color & 0x1f) + state->offsets[second->offsets][0]) * (state->blend_factor + 1), 3);
+				green = shift_down(green * (7 - state->blend_factor) + (((color >> 5) & 0x1f) + state->offsets[second->offsets][1]) * (state->blend_factor + 1), 3);
+				blue = shift_down(blue * (7 - state->blend_factor) + (((color >> 10) & 0x1f) + state->offsets[second->offsets][2]) * (state->blend_factor + 1), 3);
 			}
-			red = red > 31 ? 31 : (red > 0 ? red : 0);
-			green = green > 31 ? 31 : (green > 0 ? green : 0);
-			blue = blue > 31 ? 31 : (blue > 0 ? blue : 0);
-			state->out_base[(size_t)(y - state->out_y0) * WIDTH + x] = (uint32_t)red << 19 | (uint32_t)green << 11 | (uint32_t)blue << 3;
 		}
+		if (__builtin_expect(shadow != 0, 0))
+		{
+			red = shift_down(red, 1);
+			green = shift_down(green, 1);
+			blue = shift_down(blue, 1);
+		}
+		out_row[x] = (uint32_t)clamp31(red) << 19 | (uint32_t)clamp31(green) << 11 | (uint32_t)clamp31(blue) << 3;
+	}
 	state->sprite_y += state->sprite_dy;
 }
 
@@ -1244,7 +1386,7 @@ static int add_vram_page(int page)
 	page &= 0x7f;
 	if (desc.vram_page_map[page] != 0xff)
 		return 0;
-	if (next_vram_slot >= SPU_VIDEO_VRAM_PAGES)
+	if (next_vram_slot >= LS_VRAM_PAGES)
 		return -1;
 	slot = next_vram_slot++;
 	desc.vram_page_map[page] = (uint8_t)slot;
@@ -1263,21 +1405,22 @@ static int collect_vram_pages(int drawn)
 			if (add_vram_page(p[i]) != 0)
 				return -1;
 	}
-	/* text cells: the 4KB map at ((control>>4)&0x1f)<<11 (a word index) */
+	/* text cells: the 4KB map at ((control>>4)&0x1f)<<11 (4 pages, 512 words each) */
+	if (drawn & (1 << LAYER_TEXT))
 	{
 		const uint16_t control = video_register(0x5c);
 		const uint32_t base = (uint32_t)((control >> 4) & 0x1f) << 11;
 
-		for (uint32_t w = base; w < base + 0x800; w++)
+		for (uint32_t w = base; w < base + 0x800; w += 512)
 			if (add_vram_page((int)((w >> 9) & 0x7f)) != 0)
 				return -1;
 	}
-	/* line tables: [base, base+0x400) words (scrolled + line windows stay inside) */
+	/* line tables: [base, base+0x400) words (2 pages, 512 words each) */
 	{
 		const uint16_t lc = video_register(0x04);
 		const uint32_t base = (uint32_t)(lc >> 10) * 0x400;
 
-		for (uint32_t w = base; w < base + 0x400; w++)
+		for (uint32_t w = base; w < base + 0x400; w += 512)
 			if (add_vram_page((int)((w >> 9) & 0x7f)) != 0)
 				return -1;
 	}
@@ -1289,29 +1432,28 @@ static int collect_vram_pages(int drawn)
 
 		for (int y = (int)desc.y0; y < (int)desc.y1; y++)
 		{
-			uint32_t start, len;
+			uint32_t start, end;
 
 			if (bits8)
 			{
 				start = 512u * (uint32_t)((y + y_scroll) & 0xff);
-				len = 512;
+				end = start + 511u;
 			}
 			else
 			{
 				start = 256u * (uint32_t)((y + y_scroll) & 0x1ff);
-				len = 256;
+				end = start + 255u;
 			}
-			for (uint32_t b = start; b < start + len; b++)
-				if (add_vram_page((int)(((b & 0x1ffff) >> 10) & 0x7f)) != 0)
-					return -1;
+			if (add_vram_page((int)(((start & 0x1ffff) >> 10) & 0x7f)) != 0)
+				return -1;
+			if (add_vram_page((int)(((end & 0x1ffff) >> 10) & 0x7f)) != 0)
+				return -1;
 		}
 	}
 	return 0;
 }
 
-/* Shell sort of the keys (the list elements are built from the keys after the sort, so
-   nothing rides along). The keys arrive mostly sorted (tiles increase along a row), so
-   this is near-linear in practice. */
+/* Shell sort of the text keys. */
 static void sort_keys(uint32_t *keys, int count)
 {
 	for (int gap = count / 2; gap > 0; gap /= 2)
@@ -1329,77 +1471,47 @@ static void sort_keys(uint32_t *keys, int count)
 		}
 }
 
-/* Dedup the sorted keys in place; returns the distinct count. */
-static int dedup_keys(uint32_t *keys, int count)
-{
-	int out = 0;
-
-	if (count == 0)
-		return 0;
-	for (int i = 1; i < count; i++)
-		if (keys[i] != keys[out])
-			keys[++out] = keys[i];
-	return out + 1;
-}
-
-/* Insert a character into the band's sorted text keys (dedup); 0 ok, -1 if full. */
-static int text_key_insert(uint32_t key)
-{
-	int lo = 0, hi = text_strip_count - 1;
-
-	while (lo <= hi)
-	{
-		const int mid = (lo + hi) / 2;
-
-		if (text_keys[mid] == key)
-			return 0;
-		if (text_keys[mid] < key)
-			lo = mid + 1;
-		else
-			hi = mid - 1;
-	}
-	if (text_strip_count >= SPU_VIDEO_TEXT_STRIPS)
-		return -1;
-	memmove(&text_keys[lo + 1], &text_keys[lo],
-		(size_t)(text_strip_count - lo) * sizeof(text_keys[0]));
-	text_keys[lo] = key;
-	text_strip_count++;
-	return 0;
-}
-
-/* The whole band's text characters, gathered BEFORE inputs-ready (Slice 2): the
-   text layer's graphics live in VRAM, and the per-row gather used to DMA them
-   during the render — after the handshake, while the game is already writing
-   VRAM for the next frame. The glyphs are font data (static after boot in
-   practice), but a mid-frame game write to a glyph the SPU had not gathered
-   yet would render the wrong character non-deterministically, and the hash
-   would flake. So the band's distinct characters are enumerated from the
-   text cells (already in LS via the page map) and DMA-listed in here, once,
-   before the flag; the per-row gather below then handles tile strips only
-   (the repacked buffer is immutable after boot, so it is safe at any time).
-   The render's text_slot binary-searches these same sorted keys, unchanged. */
+/* The whole band's text characters, gathered BEFORE inputs-ready (Slice 2):
+   loop only over unique 8-pixel tile rows (5-6 rows instead of 37) and dedup
+   in O(1) via a 512-byte stack bitmap (character is 12 bits = 4096 max). */
 static int gather_band_text_strips(int drawn)
 {
+	uint32_t seen[128];
+	int prev_ty = -1;
+
 	text_strip_count = 0;
 	if (!(drawn & (1 << LAYER_TEXT)))
 		return 0;
+	memset(seen, 0, sizeof(seen));
 	for (int y = (int)desc.y0; y < (int)desc.y1; y++)
 	{
+		const int ty = spu_text.flip ? ((255 - y) >> 3) : (y >> 3);
+		const uint32_t row_base = ((uint32_t)((spu_text.control >> 4) & 0x1f) << 11) | ((uint32_t)ty << 6);
+		const uint32_t bank_bits = (uint32_t)(spu_text.control & 7) << 9;
 		uint32_t prev = 0xffffffffu;
 
+		if (ty == prev_ty)
+			continue;
+		prev_ty = ty;
 		for (int cx = 0; cx < 64; cx++)
 		{
-			const uint16_t cell = video_word((uint32_t)((spu_text.control >> 4) & 0x1f) << 11 |
-				(uint32_t)(y >> 3) << 6 | (uint32_t)cx);
-			const uint32_t character = (uint32_t)(spu_text.control & 7) << 9 | (cell & 0x1ff);
+			const uint16_t cell = video_word(row_base | (uint32_t)cx);
+			const uint32_t character = bank_bits | (cell & 0x1ff);
+			const uint32_t word_idx = character >> 5;
+			const uint32_t bit_mask = 1u << (character & 31);
 
 			if (character == prev)
 				continue;
 			prev = character;
-			if (text_key_insert(character) != 0)
+			if (seen[word_idx] & bit_mask)
+				continue;
+			seen[word_idx] |= bit_mask;
+			if (text_strip_count >= SPU_VIDEO_TEXT_STRIPS)
 				return SPU_VIDEO_ERR_TEXT_STRIPS;
+			text_keys[text_strip_count++] = character;
 		}
 	}
+	sort_keys(text_keys, text_strip_count);
 	for (int i = 0; i < text_strip_count; i++)
 	{
 		text_list[i].notify = 0;
@@ -1415,20 +1527,41 @@ static int gather_band_text_strips(int drawn)
 	return 0;
 }
 
-/* One row's tile strips, gathered by walking the row's pixels exactly as the render
-   does (same cell math as zoomed_pixel/scrolled_pixel/page_pixel), then one DMA-list
-   get into the strip buffer. Per-row, not per-chunk: a row touches at most 416 tile
-   strips (4 layers x 104 at max zoom-in), so the buffer always fits and no
-   chunk-split fallback is needed. The strip buffer is re-filled per row; the chunk's
-   sprite/output DMA stays at 8 rows. Text strips are NOT gathered here (Slice 2):
-   the whole band's characters are DMA'd before inputs-ready by
-   gather_band_text_strips, because their bytes live in VRAM and the game may
-   rewrite VRAM once the handshake is done — gathering them here would race.
-   Tile strips come from the repacked buffer (immutable after boot), so gathering
-   them mid-render is safe. */
-static int gather_row_strips(int y, int drawn)
+static inline int tile_ht_insert(uint32_t key, int buf)
+{
+	uint32_t h = (key * 2654435761u) >> 22;
+
+	for (;;)
+	{
+		const uint32_t entry = tile_ht[h];
+
+		if (entry == 0xffffffffu)
+		{
+			const int slot = tile_strip_count;
+			const uint32_t tile = key >> 4, row = key & 15;
+
+			if (slot >= ROW_TILE_STRIPS)
+				return -1;
+			tile_strip_count = slot + 1;
+			tile_ht[h] = (key << 10) | (uint32_t)slot;
+			tile_list[buf][slot].notify = 0;
+			tile_list[buf][slot].reserved = 0;
+			tile_list[buf][slot].size = 16;
+			tile_list[buf][slot].eal = (uint32_t)(desc.tile_pens_ea + (uint64_t)tile * 256 + (uint64_t)row * 16);
+			return 0;
+		}
+		if ((entry >> 10) == key)
+			return 0;
+		h = (h + 1u) & (TILE_HT_SIZE - 1u);
+	}
+}
+
+/* Gather one row's tile strips into tile_ht + tile_list[buf] and start the
+   async mfc_getl into ls_tile_strips[buf] on DMA_TAG_TILE0 + buf. */
+static int gather_and_fetch_row(int y, int drawn, int buf)
 {
 	tile_strip_count = 0;
+	memset(tile_ht, 0xff, sizeof(tile_ht));
 
 	for (int layer = 0; layer < 4; layer++)
 	{
@@ -1436,35 +1569,39 @@ static int gather_row_strips(int y, int drawn)
 			continue;
 		if (layer < 2)
 		{
-			/* mirrors zoomed_row_into + zoomed_pixel + page_pixel */
 			const zoomed_setup *z = &spu_zoom[layer];
 			const uint32_t source_y = z->source_y + z->y_step * (uint32_t)(y - visible.top);
 			const int half = (int)((source_y >> 27) & 2);
 			const int line = (int)((source_y >> 20) & 0xff);
+			const uint32_t cell_y_base = (uint32_t)(line >> 4) << 5;
 			const int pages[2] = { z->pages[half], z->pages[half + 1] };
+			uint32_t column = z->x_start;
+			uint32_t prev_cell_id = 0xffffffffu;
 
-			for (int x = visible.left; x <= visible.right; x++)
+			for (int x = visible.left; x <= visible.right; x++, column += z->x_step)
 			{
-				const uint32_t column = z->x_start + z->x_step * (uint32_t)(x - visible.left);
-				const int src_x = (int)((column >> 20) & 0x1ff);
-				const int page = pages[(column >> 29) & 1];
-				const uint16_t cell = video_word((uint32_t)page << 9 | (uint32_t)(line >> 4) << 5 | (uint32_t)(src_x >> 4));
-				const uint32_t tile = (uint32_t)z->bank << 13 | (cell & 0x1fff);
-				const int row_in_tile = (cell & 0x8000) ? 15 - (line & 15) : (line & 15);
-				const uint32_t key = tile * 16 + (uint32_t)row_in_tile;
+				const uint32_t src_x = (column >> 20) & 0x1ff;
+				const uint32_t cell_id = ((column >> 29) & 1u) << 5 | (src_x >> 4);
+				int page;
+				uint16_t cell;
+				uint32_t tile;
+				int row_in_tile;
 
-				/* consecutive pixels of a tile share its strip: keep the runs only */
-				if (tile_strip_count == 0 || tile_keys[tile_strip_count - 1] != key)
-				{
-					if (tile_strip_count >= SPU_VIDEO_TILE_STRIPS)
-						return SPU_VIDEO_ERR_TILE_STRIPS;
-					tile_keys[tile_strip_count++] = key;
-				}
+				if (cell_id == prev_cell_id)
+					continue;
+				prev_cell_id = cell_id;
+				page = pages[(column >> 29) & 1];
+				cell = video_word((uint32_t)page << 9 | cell_y_base | (src_x >> 4));
+				tile = (uint32_t)z->bank << 13 | (cell & 0x1fff);
+				if (tile >= desc.tile_count)
+					tile %= desc.tile_count;
+				row_in_tile = (cell & 0x8000) ? 15 - (line & 15) : (line & 15);
+				if (tile_ht_insert((tile << 4) | (uint32_t)row_in_tile, buf) != 0)
+					return SPU_VIDEO_ERR_TILE_STRIPS;
 			}
 		}
 		else
 		{
-			/* mirrors scrolled_row_into + scrolled_pixel + page_pixel */
 			const scrolled_setup *s = &spu_scroll[layer - 2];
 			const int ln = s->flip_y ? visible.bottom - y : y;
 			int source_y = s->y_scroll + ln;
@@ -1472,6 +1609,8 @@ static int gather_row_strips(int y, int drawn)
 			const int x_step = s->flip_x ? -1 : 1;
 			int pages[2];
 			int line;
+			uint32_t cell_y_base;
+			int x = visible.left;
 
 			if (s->row_scroll)
 				x_start += video_word(s->table + (uint32_t)ln) & 0x3ff;
@@ -1480,42 +1619,27 @@ static int gather_row_strips(int y, int drawn)
 			pages[0] = s->pages[(source_y >> 7) & 2];
 			pages[1] = s->pages[((source_y >> 7) & 2) + 1];
 			line = source_y & 0xff;
-			for (int x = visible.left; x <= visible.right; x++)
+			cell_y_base = (uint32_t)(line >> 4) << 5;
+			while (x <= visible.right)
 			{
-				const uint32_t column = (uint32_t)(x_start + x_step * (x - visible.left));
-				const int src_x = (int)(column & 0x1ff);
-				const int page = pages[(column >> 9) & 1];
-				const uint16_t cell = video_word((uint32_t)page << 9 | (uint32_t)(line >> 4) << 5 | (uint32_t)(src_x >> 4));
-				const uint32_t tile = (uint32_t)s->bank << 13 | (cell & 0x1fff);
+				const uint32_t col = (uint32_t)(x_start + x_step * (x - visible.left));
+				const int page = pages[(col >> 9) & 1];
+				const uint16_t cell = video_word((uint32_t)page << 9 | cell_y_base | ((col >> 4) & 0x1f));
+				uint32_t tile = (uint32_t)s->bank << 13 | (cell & 0x1fff);
 				const int row_in_tile = (cell & 0x8000) ? 15 - (line & 15) : (line & 15);
-				const uint32_t key = tile * 16 + (uint32_t)row_in_tile;
+				const int run = x_step > 0 ? (int)(16u - (col & 15u)) : (int)((col & 15u) + 1u);
 
-				if (tile_strip_count == 0 || tile_keys[tile_strip_count - 1] != key)
-				{
-					if (tile_strip_count >= SPU_VIDEO_TILE_STRIPS)
-						return SPU_VIDEO_ERR_TILE_STRIPS;
-					tile_keys[tile_strip_count++] = key;
-				}
+				if (tile >= desc.tile_count)
+					tile %= desc.tile_count;
+				if (tile_ht_insert((tile << 4) | (uint32_t)row_in_tile, buf) != 0)
+					return SPU_VIDEO_ERR_TILE_STRIPS;
+				x += run;
 			}
 		}
 	}
-	sort_keys(tile_keys, tile_strip_count);
-	tile_strip_count = dedup_keys(tile_keys, tile_strip_count);
-
-	for (int i = 0; i < tile_strip_count; i++)
-	{
-		const uint32_t tile = tile_keys[i] >> 4, row = tile_keys[i] & 15;
-
-		tile_list[i].notify = 0;
-		tile_list[i].reserved = 0;
-		tile_list[i].size = 16;
-		tile_list[i].eal = (uint32_t)(desc.tile_pens_ea + (uint64_t)tile * 256 + (uint64_t)row * 16);
-	}
 	if (tile_strip_count > 0)
-		mfc_getl(ls_tile_strips, 0, (uint32_t)(uintptr_t)tile_list, (uint32_t)tile_strip_count * 8,
-			DMA_TAG_IN, 0, 0);
-	dma_wait_in();
-
+		mfc_getl(ls_tile_strips[buf], 0, (uint32_t)(uintptr_t)tile_list[buf],
+			(uint32_t)tile_strip_count * 8, (unsigned)(DMA_TAG_TILE0 + buf), 0, 0);
 	if (tile_strip_count > (int)ctl.tile_strips)
 		ctl.tile_strips = (uint32_t)tile_strip_count;
 	return 0;
@@ -1576,58 +1700,163 @@ static void dma_output_chunk(int chunk, int rows)
    render, or the next chunk), and done must not be set before the rows land. */
 static void dma_blit_chunk(int chunk, int rows)
 {
-	uint32_t *blit_row;
 	uint32_t scale;
 	int r, screen;
 
 	if (desc.blit_scale == 0)
 		return;
 	scale = desc.blit_scale;
-	/* the widest scaled row (416 px x 4 x 4 B) is exactly fuse_rows. */
-	_Static_assert(sizeof(fuse_rows) >= 416 * 4 * 4, "blit row must fit fuse_rows");
-	blit_row = (uint32_t *)fuse_rows;
-	for (r = 0; r < rows; r++)
+#ifdef __SPU__
+	_Static_assert(sizeof(ls_tile_strips) >= 2 * 416 * 4 * 4, "double blit row must fit ls_tile_strips");
 	{
-		const int y = chunk + r;
+		static const vec_uchar16 shuf_s4_0 = { 0,1,2,3, 0,1,2,3, 0,1,2,3, 0,1,2,3 };
+		static const vec_uchar16 shuf_s4_1 = { 4,5,6,7, 4,5,6,7, 4,5,6,7, 4,5,6,7 };
+		static const vec_uchar16 shuf_s4_2 = { 8,9,10,11, 8,9,10,11, 8,9,10,11, 8,9,10,11 };
+		static const vec_uchar16 shuf_s4_3 = { 12,13,14,15, 12,13,14,15, 12,13,14,15, 12,13,14,15 };
+		static const vec_uchar16 shuf_s3_0 = { 0,1,2,3, 0,1,2,3, 0,1,2,3, 4,5,6,7 };
+		static const vec_uchar16 shuf_s3_1 = { 4,5,6,7, 4,5,6,7, 8,9,10,11, 8,9,10,11 };
+		static const vec_uchar16 shuf_s3_2 = { 8,9,10,11, 12,13,14,15, 12,13,14,15, 12,13,14,15 };
+		static const vec_uchar16 shuf_s2_0 = { 0,1,2,3, 0,1,2,3, 4,5,6,7, 4,5,6,7 };
+		static const vec_uchar16 shuf_s2_1 = { 8,9,10,11, 8,9,10,11, 12,13,14,15, 12,13,14,15 };
+		uint32_t *blit_bufs[2] = {
+			(uint32_t *)ls_tile_strips[0],
+			(uint32_t *)(ls_tile_strips[0] + 416 * 4 * 4)
+		};
+		int buf_idx = 0;
+		int armed[2] = { 0, 0 };
+		const uint32_t width = desc.width;
+		const uint32_t row_bytes = width * scale * 4;
 
-		for (screen = 0; screen < SCREENS; screen++)
+		for (r = 0; r < rows; r++)
 		{
-			uint32_t xoff = desc.blit_x0;
-			uint32_t x;
-			uint32_t sy;
-			int s;
+			const int y = chunk + r;
 
-			if (!desc.display_enabled[screen])
-				continue;
-			for (s = 0; s < screen; s++)
-				if (desc.display_enabled[s])
-					xoff += desc.width * scale;
-			for (x = 0; x < desc.width; x++)
+			for (screen = 0; screen < SCREENS; screen++)
 			{
-				uint32_t px = ls_output[screen][r][x];
-				uint32_t sx;
+				uint32_t xoff = desc.blit_x0;
+				const uint32_t *src = ls_output[screen][r];
+				uint32_t *blit_row;
+				unsigned tag;
+				uint32_t x;
+				uint32_t sy;
+				int s;
 
-				for (sx = 0; sx < scale; sx++)
-					blit_row[x * scale + sx] = px;
+				if (!desc.display_enabled[screen])
+					continue;
+				for (s = 0; s < screen; s++)
+					if (desc.display_enabled[s])
+						xoff += width * scale;
+				tag = buf_idx ? DMA_TAG_OUT2 : DMA_TAG_OUT;
+				if (armed[buf_idx])
+					wait_tag(tag);
+				blit_row = blit_bufs[buf_idx];
+				if (scale == 4)
+				{
+					vec_uint4 *dst4 = (vec_uint4 *)blit_row;
+					for (x = 0; x + 4 <= width; x += 4, dst4 += 4)
+					{
+						vec_uint4 v = *(const vec_uint4 *)(src + x);
+						dst4[0] = spu_shuffle(v, v, shuf_s4_0);
+						dst4[1] = spu_shuffle(v, v, shuf_s4_1);
+						dst4[2] = spu_shuffle(v, v, shuf_s4_2);
+						dst4[3] = spu_shuffle(v, v, shuf_s4_3);
+					}
+				}
+				else if (scale == 3)
+				{
+					vec_uint4 *dst4 = (vec_uint4 *)blit_row;
+					for (x = 0; x + 4 <= width; x += 4, dst4 += 3)
+					{
+						vec_uint4 v = *(const vec_uint4 *)(src + x);
+						dst4[0] = spu_shuffle(v, v, shuf_s3_0);
+						dst4[1] = spu_shuffle(v, v, shuf_s3_1);
+						dst4[2] = spu_shuffle(v, v, shuf_s3_2);
+					}
+				}
+				else if (scale == 2)
+				{
+					vec_uint4 *dst4 = (vec_uint4 *)blit_row;
+					for (x = 0; x + 4 <= width; x += 4, dst4 += 2)
+					{
+						vec_uint4 v = *(const vec_uint4 *)(src + x);
+						dst4[0] = spu_shuffle(v, v, shuf_s2_0);
+						dst4[1] = spu_shuffle(v, v, shuf_s2_1);
+					}
+				}
+				else
+				{
+					for (x = 0; x < width; x++)
+					{
+						uint32_t px = src[x];
+						for (uint32_t sx = 0; sx < scale; sx++)
+							blit_row[x * scale + sx] = px;
+					}
+				}
+				for (; x < width; x++)
+				{
+					uint32_t px = src[x];
+					for (uint32_t sx = 0; sx < scale; sx++)
+						blit_row[x * scale + sx] = px;
+				}
+				for (sy = 0; sy < scale; sy++)
+				{
+					uint64_t ea = desc.display_ea +
+						(uint64_t)(desc.blit_y0 + (uint32_t)y * scale + sy) *
+							(uint64_t)desc.display_pitch +
+						(uint64_t)xoff * 4;
+					dma_put_tag(blit_row, ea, row_bytes, tag);
+				}
+				armed[buf_idx] = 1;
+				buf_idx ^= 1;
 			}
-			for (sy = 0; sy < scale; sy++)
-			{
-				uint64_t ea = desc.display_ea +
-					(uint64_t)(desc.blit_y0 + (uint32_t)y * scale + sy) *
-						(uint64_t)desc.display_pitch +
-					(uint64_t)xoff * 4;
-				dma_put(blit_row, ea, desc.width * scale * 4);
-			}
-			/* b23: the MFC reads the LS source asynchronously — blit_row
-			   must not be overwritten before this row's puts complete
-			   (b22 tore: the next row's build overwrote blit_row while
-			   the MFC was still reading it, so rows landed with the
-			   wrong pixels). The sy puts all read the same row, so one
-			   wait per (row, screen) is enough. */
-			dma_wait_out();
 		}
+		if (armed[0])
+			wait_tag(DMA_TAG_OUT);
+		if (armed[1])
+			wait_tag(DMA_TAG_OUT2);
 	}
-	dma_wait_out();
+#else
+	_Static_assert(sizeof(fuse_rows) >= 416 * 4 * 4, "blit row must fit fuse_rows");
+	{
+		uint32_t *blit_row = (uint32_t *)fuse_rows;
+		for (r = 0; r < rows; r++)
+		{
+			const int y = chunk + r;
+
+			for (screen = 0; screen < SCREENS; screen++)
+			{
+				uint32_t xoff = desc.blit_x0;
+				uint32_t x;
+				uint32_t sy;
+				int s;
+
+				if (!desc.display_enabled[screen])
+					continue;
+				for (s = 0; s < screen; s++)
+					if (desc.display_enabled[s])
+						xoff += desc.width * scale;
+				for (x = 0; x < desc.width; x++)
+				{
+					uint32_t px = ls_output[screen][r][x];
+					uint32_t sx;
+
+					for (sx = 0; sx < scale; sx++)
+						blit_row[x * scale + sx] = px;
+				}
+				for (sy = 0; sy < scale; sy++)
+				{
+					uint64_t ea = desc.display_ea +
+						(uint64_t)(desc.blit_y0 + (uint32_t)y * scale + sy) *
+							(uint64_t)desc.display_pitch +
+						(uint64_t)xoff * 4;
+					dma_put(blit_row, ea, desc.width * scale * 4);
+				}
+				dma_wait_out();
+			}
+		}
+		dma_wait_out();
+	}
+#endif
 }
 
 /* b33: one channel of a bilinear lerp, weight w256 (0..256) toward b.
@@ -1889,7 +2118,6 @@ static void dma_blit_chunk_filter(int chunk, int rows_out, int fetch_start, int 
 		for (screen = 0; screen < SCREENS; screen++)
 		{
 			uint32_t xoff = desc.blit_x0;
-			uint32_t x;
 			int s;
 
 			if (!desc.display_enabled[screen])
@@ -1905,7 +2133,7 @@ static void dma_blit_chunk_filter(int chunk, int rows_out, int fetch_start, int 
 #ifdef __SPU__
 				blit_blend_rows_vec(row0, row1, tmp, width, w256);
 #else
-				for (x = 0; x < width; x++)
+				for (uint32_t x = 0; x < width; x++)
 					tmp[x] = blit_lerp_px(row0[x], row1[x], w256);
 #endif
 			}
@@ -2036,11 +2264,18 @@ static int spu_video_render_band(void)
 	   before inputs-ready. */
 	dma_get(ls_mixer, desc.mixer_ea, sizeof(ls_mixer));
 	{
-		int i;
+		int screen;
 
 		_Static_assert(sizeof(ls_palette) == 4 * 16384, "palette is 4 x 16 KB DMAs");
-		for (i = 0; i < 4; i++)
-			dma_get((uint8_t *)ls_palette + i * 16384, desc.palette_ea + (uint64_t)i * 16384, 16384);
+		for (screen = 0; screen < SCREENS; screen++)
+		{
+			if (!desc.display_enabled[screen])
+				continue;
+			dma_get(&ls_palette[screen][0],
+				desc.palette_ea + (uint64_t)screen * 32768u, 16384);
+			dma_get(&ls_palette[screen][0x2000],
+				desc.palette_ea + (uint64_t)screen * 32768u + 16384u, 16384);
+		}
 	}
 	dma_wait_in();
 	trace_stage(5, 0);
@@ -2126,12 +2361,15 @@ static int spu_video_render_band(void)
 			spu_states[screen].out_base = ls_output[screen][0];
 			spu_states[screen].out_y0 = chunk;
 		}
+		if ((err = gather_and_fetch_row(chunk, drawn, 0)) != 0)
+			return err;
 		for (int y = chunk; y < chunk + rows; y++)
 		{
 			const uint16_t *layer_rows[LAYERS];
+			const int cur = (y - chunk) & 1;
 
-			if ((err = gather_row_strips(y, drawn)) != 0)
-				return err;
+			wait_tag((unsigned)(DMA_TAG_TILE0 + cur));
+			cur_tile_strips = ls_tile_strips[cur];
 			if (drawn & (1 << LAYER_NBG0))
 				zoomed_row_into(&spu_zoom[0], y, fuse_rows[LAYER_NBG0]);
 			if (drawn & (1 << LAYER_NBG1))
@@ -2140,6 +2378,13 @@ static int spu_video_render_band(void)
 				scrolled_row_into(&spu_scroll[0], y, fuse_rows[LAYER_NBG2]);
 			if (drawn & (1 << LAYER_NBG3))
 				scrolled_row_into(&spu_scroll[1], y, fuse_rows[LAYER_NBG3]);
+			/* Tile layers for row y are finished: kick next row's tile strip DMA
+			   so it overlaps with text/bitmap/backdrop and both screens' mix_row. */
+			if (y + 1 < chunk + rows)
+			{
+				if ((err = gather_and_fetch_row(y + 1, drawn, cur ^ 1)) != 0)
+					return err;
+			}
 			if (drawn & (1 << LAYER_TEXT))
 				text_row_into(&spu_text, y, fuse_rows[LAYER_TEXT]);
 			if (drawn & (1 << LAYER_BITMAP))

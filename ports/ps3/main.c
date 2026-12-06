@@ -147,23 +147,36 @@ static uint64_t now_us(void)
    names (tag + boot epoch) made a new file per run and spammed the user's
    storage. The fixed name is the one that already worked on hardware (it
    was the b39 fallback). */
+static FILE *hb_file = NULL;
+static uint32_t hb_calls = 0;
+
+static void hb_flush_at_exit(void)
+{
+	if (hb_file)
+		fflush(hb_file);
+}
+
 void ps3_heartbeat(const char *msg)
 {
 	/* the first line of a run truncates the log, so each run starts fresh
-	   and no old log has to be deleted by hand */
-	static bool first = true;
+	   and no old log has to be deleted by hand; keep the stream open so
+	   periodic lines do not pay fopen/fclose HDD stalls every second. */
 	static char path[128];
-	FILE *f;
 
-	if (path[0] == '\0')
-		snprintf(path, sizeof(path), "/dev_hdd0/game/" APPID "/USRDIR/heartbeat.log");
-	f = fopen(path, first ? "w" : "a");
-
-	first = false;
-	if (!f)
-		return;
-	fprintf(f, "%llu %s\n", (unsigned long long)now_us(), msg);
-	fclose(f);
+	if (!hb_file)
+	{
+		if (path[0] == '\0')
+			snprintf(path, sizeof(path), "/dev_hdd0/game/" APPID "/USRDIR/heartbeat.log");
+		hb_file = fopen(path, "w");
+		if (!hb_file)
+			return;
+		atexit(hb_flush_at_exit);
+	}
+	fprintf(hb_file, "%llu %s\n", (unsigned long long)now_us(), msg);
+	if (hb_calls < 80 || strstr(msg, "error") || strstr(msg, "timeout") || strstr(msg, "FAIL")
+		|| strstr(msg, "mode") || strstr(msg, "xmb") || strstr(msg, "bilinear") || strstr(msg, "program_run"))
+		fflush(hb_file);
+	hb_calls++;
 }
 
 static void hb_frame(uint64_t frame)
@@ -606,6 +619,8 @@ static void on_frame_shown(void)
 	{
 		spu_render_log_periodic(shown_count, frame_us, blit_us);
 		slice_emit(shown_count);
+		if (hb_file)
+			fflush(hb_file);
 	}
 	shown_count++;
 }
@@ -1011,13 +1026,14 @@ static void on_frame_done(void)
 		save_eeprom();
 		save_backup_ram();
 	}
-	sysUtilCheckCallback();
 	{
 		uint64_t t_sleep = now_us();
 
 		wait_for_frame();
 		slice_sleep_us += now_us() - t_sleep;
 	}
+	if (hb_file && (program_frames() % 600 == 0))
+		fflush(hb_file);
 	if (done_count < 5)
 		hb_num("frame_done wait ok", done_count);
 	done_count++;
@@ -1217,6 +1233,27 @@ int main(void)
 	s32_board.sound_at = assets_sound_data;
 	s32_board.sound_byte_at = assets_sound_byte;
 	s32_board.pcm_at = assets_pcm_byte;
+	{
+		uint8_t *flat_sound_byte_rom = (uint8_t *)malloc(S32_SOUND_ROM_SIZE);
+		uint8_t *flat_pcm_rom = (uint8_t *)malloc(S32_PCM_ROM_SIZE);
+
+		if (flat_sound_byte_rom)
+		{
+			for (uint32_t offset = 0; offset < S32_SOUND_ROM_SIZE; offset++)
+			{
+				const uint8_t *p = assets_sound_byte(offset);
+				flat_sound_byte_rom[offset] = p ? *p : 0xffu;
+			}
+			s32_board.sound_byte_rom = flat_sound_byte_rom;
+		}
+		if (flat_pcm_rom)
+		{
+			for (uint32_t offset = 0; offset < S32_PCM_ROM_SIZE; offset++)
+				flat_pcm_rom[offset] = assets_pcm_byte(offset);
+			s32_board.pcm_rom = flat_pcm_rom;
+		}
+		ps3_heartbeat((flat_sound_byte_rom && flat_pcm_rom) ? "sound flat roms ok" : "sound flat roms fallback");
+	}
 	sound_chips_attach();
 	sound_cpu_attach();
 	load_eeprom();
@@ -1242,5 +1279,10 @@ int main(void)
 	save_eeprom();
 	save_backup_ram();
 	audio_shutdown();
+	if (hb_file)
+	{
+		fclose(hb_file);
+		hb_file = NULL;
+	}
 	return 0;
 }

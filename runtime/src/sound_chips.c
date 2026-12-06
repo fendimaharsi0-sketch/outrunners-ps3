@@ -85,6 +85,7 @@ static uint64_t fm_span(uint64_t clocks)
 uint64_t sound_chips_next_deadline = NO_TIMER;
 static void deadlines_changed(void);
 
+#if !defined(S32_FM_MUTE) || !defined(__PPU__)
 static void append(sample_buffer *buffer, int32_t first, int32_t second)
 {
 	if (buffer->count + 2 > buffer->capacity)
@@ -95,12 +96,54 @@ static void append(sample_buffer *buffer, int32_t first, int32_t second)
 	buffer->data[buffer->count++] = first;
 	buffer->data[buffer->count++] = second;
 }
+#endif
+
+static void append_block(sample_buffer *buffer, const int32_t *first, const int32_t *second, int count)
+{
+	const size_t needed = buffer->count + (size_t)count * 2u;
+
+	if (needed > buffer->capacity)
+	{
+		size_t capacity = buffer->capacity ? buffer->capacity : 4096u;
+		while (capacity < needed)
+			capacity *= 2u;
+		buffer->capacity = capacity;
+		buffer->data = (int32_t *)realloc(buffer->data, capacity * sizeof(int32_t));
+	}
+	int32_t *dst = buffer->data + buffer->count;
+	for (int i = 0; i < count; i++)
+	{
+		dst[i * 2] = first[i];
+		dst[i * 2 + 1] = second[i];
+	}
+	buffer->count = needed;
+}
+
+static void sync_pcm_banks(void)
+{
+	if (!s32_board.pcm_rom)
+	{
+		sound.pcm.banks[0] = NULL;
+		return;
+	}
+	const uint8_t *rom = s32_board.pcm_rom;
+	const uint32_t bank0 = ((uint32_t)(s32_board.pcm_bank & 7u) * 0x80000u) % S32_PCM_ROM_SIZE;
+	const uint32_t bank1 = ((uint32_t)((s32_board.pcm_bank >> 3) & 7u) * 0x80000u) % S32_PCM_ROM_SIZE;
+	sound.pcm.banks[0] = rom;
+	sound.pcm.banks[1] = rom + 0x80000u;
+	sound.pcm.banks[2] = rom + bank0;
+	sound.pcm.banks[3] = rom + bank1;
+}
 
 /* ---- the YM3438 ---- */
 
 static void fm_catch_up(uint64_t time)
 {
 	const uint64_t due = (time + FM_PERIOD - 1) / FM_PERIOD;
+#if defined(S32_FM_MUTE) && defined(__PPU__)
+	if (sound.fm_samples < due)
+		sound.fm_samples = due;
+#else
 	int32_t out[2];
 
 	while (sound.fm_samples < due)
@@ -116,6 +159,7 @@ static void fm_catch_up(uint64_t time)
 		append(&sound.fm_buffer, out[0], out[1]);
 		sound.fm_samples++;
 	}
+#endif
 }
 
 static void fm_set_timer(void *opaque, int timer, int32_t clocks)
@@ -198,13 +242,13 @@ static void pcm_catch_up(uint64_t time)
 	int32_t first[256];
 	int32_t second[256];
 
+	sync_pcm_banks();
 	while (sound.pcm_samples < due)
 	{
 		const int count = due - sound.pcm_samples > 256 ? 256 : (int)(due - sound.pcm_samples);
 
 		multipcm_generate(&sound.pcm, first, second, count);
-		for (int index = 0; index < count; index++)
-			append(&sound.pcm_buffer, first[index], second[index]);
+		append_block(&sound.pcm_buffer, first, second, count);
 		sound.pcm_samples += (uint64_t)count;
 	}
 }
@@ -264,7 +308,12 @@ static uint64_t take(sample_buffer *buffer, uint64_t due, uint64_t hash, int whi
 	memmove(buffer->data, buffer->data + values, (buffer->count - values) * sizeof(int32_t));
 	buffer->count -= values;
 	buffer->first += values / 2;
+#ifdef __PPU__
+	(void)hash_samples;
+	return hash;
+#else
 	return hash_samples(sound.frame[which], values, hash);
+#endif
 }
 
 static int16_t clamp16(double value)
@@ -284,6 +333,31 @@ static void mix(void)
 		sound.mix_capacity = frames * 2;
 		sound.mix = (int16_t *)realloc(sound.mix, sound.mix_capacity * sizeof(int16_t));
 	}
+#if defined(S32_FM_MUTE) && defined(__PPU__)
+	(void)clamp16;
+	if (!pcm_frames || !frames)
+	{
+		if (frames)
+			memset(sound.mix, 0, frames * 2 * sizeof(int16_t));
+		sound.mix_frames = frames;
+		return;
+	}
+	{
+		const int32_t *pcm = sound.frame[1];
+		int16_t *out = sound.mix;
+		const size_t max_at = pcm_frames - 1;
+		for (size_t index = 0; index < frames; index++)
+		{
+			size_t at = (index * pcm_frames) / frames;
+			if (at > max_at)
+				at = max_at;
+			/* output = 1 - side: left speaker = pcm[1], right speaker = pcm[0];
+			   multipcm outputs are already clamped to [-32768, 32767], so 0.35 * val never overflows int16_t */
+			out[index * 2 + 0] = (int16_t)(0.35 * pcm[at * 2 + 1]);
+			out[index * 2 + 1] = (int16_t)(0.35 * pcm[at * 2 + 0]);
+		}
+	}
+#else
 	for (size_t index = 0; index < frames; index++)
 	{
 		size_t at = 0;
@@ -303,6 +377,7 @@ static void mix(void)
 			sound.mix[index * 2 + (size_t)side] = clamp16(fm_part + pcm_part);
 		}
 	}
+#endif
 	sound.mix_frames = frames;
 }
 
@@ -312,7 +387,16 @@ void sound_chips_end_frame(uint64_t time)
 
 	fm_catch_up(time);
 	pcm_catch_up(time);
+#if defined(S32_FM_MUTE) && defined(__PPU__)
+	{
+		const uint64_t fm_due = (time + FM_PERIOD - 1) / FM_PERIOD;
+		const size_t fm_frames = fm_due > sound.fm_buffer.first ? (size_t)(fm_due - sound.fm_buffer.first) : 0;
+		sound.fm_buffer.first += fm_frames;
+		sound.frame_counts[0] = fm_frames * 2;
+	}
+#else
 	hash = take(&sound.fm_buffer, (time + FM_PERIOD - 1) / FM_PERIOD, hash, 0);
+#endif
 	sound.frame_hash = take(&sound.pcm_buffer, (time + PCM_PERIOD - 1) / PCM_PERIOD, hash, 1);
 	mix();
 }
@@ -363,6 +447,7 @@ void sound_chips_attach(void)
 	s32_fm_init(&sound.fm);
 	multipcm_init(&sound.pcm, S32_MULTIPCM_CLOCK, s32_pcm_sample_read);
 	multipcm_reset(&sound.pcm);
+	sync_pcm_banks();
 	sound.fm_samples = sound.pcm_samples = 0;
 	sound.fm_buffer.first = sound.pcm_buffer.first = 0;
 	s32_board.chips.fm_read = fm_read;

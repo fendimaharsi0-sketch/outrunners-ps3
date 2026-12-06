@@ -173,58 +173,163 @@ static inline void blit_blend_rows_vec(const uint32_t *row0, const uint32_t *row
 
 static void dma_blit_chunk(int chunk, int rows)
 {
-	uint32_t *blit_row;
 	uint32_t scale;
 	int r, screen;
 
 	if (desc.blit_scale == 0)
 		return;
 	scale = desc.blit_scale;
-	/* the widest scaled row (416 px x 4 x 4 B) is exactly fuse_rows. */
-	_Static_assert(sizeof(fuse_rows) >= 416 * 4 * 4, "blit row must fit fuse_rows");
-	blit_row = (uint32_t *)fuse_rows;
-	for (r = 0; r < rows; r++)
+#ifdef __SPU__
+	_Static_assert(sizeof(ls_tile_strips) >= 2 * 416 * 4 * 4, "double blit row must fit ls_tile_strips");
 	{
-		const int y = chunk + r;
+		static const vec_uchar16 shuf_s4_0 = { 0,1,2,3, 0,1,2,3, 0,1,2,3, 0,1,2,3 };
+		static const vec_uchar16 shuf_s4_1 = { 4,5,6,7, 4,5,6,7, 4,5,6,7, 4,5,6,7 };
+		static const vec_uchar16 shuf_s4_2 = { 8,9,10,11, 8,9,10,11, 8,9,10,11, 8,9,10,11 };
+		static const vec_uchar16 shuf_s4_3 = { 12,13,14,15, 12,13,14,15, 12,13,14,15, 12,13,14,15 };
+		static const vec_uchar16 shuf_s3_0 = { 0,1,2,3, 0,1,2,3, 0,1,2,3, 4,5,6,7 };
+		static const vec_uchar16 shuf_s3_1 = { 4,5,6,7, 4,5,6,7, 8,9,10,11, 8,9,10,11 };
+		static const vec_uchar16 shuf_s3_2 = { 8,9,10,11, 12,13,14,15, 12,13,14,15, 12,13,14,15 };
+		static const vec_uchar16 shuf_s2_0 = { 0,1,2,3, 0,1,2,3, 4,5,6,7, 4,5,6,7 };
+		static const vec_uchar16 shuf_s2_1 = { 8,9,10,11, 8,9,10,11, 12,13,14,15, 12,13,14,15 };
+		uint32_t *blit_bufs[2] = {
+			(uint32_t *)ls_tile_strips[0],
+			(uint32_t *)(ls_tile_strips[0] + 416 * 4 * 4)
+		};
+		int buf_idx = 0;
+		int armed[2] = { 0, 0 };
+		const uint32_t width = desc.width;
+		const uint32_t row_bytes = width * scale * 4;
 
-		for (screen = 0; screen < SCREENS; screen++)
+		for (r = 0; r < rows; r++)
 		{
-			uint32_t xoff = desc.blit_x0;
-			uint32_t x;
-			uint32_t sy;
-			int s;
+			const int y = chunk + r;
 
-			if (!desc.display_enabled[screen])
-				continue;
-			for (s = 0; s < screen; s++)
-				if (desc.display_enabled[s])
-					xoff += desc.width * scale;
-			for (x = 0; x < desc.width; x++)
+			for (screen = 0; screen < SCREENS; screen++)
 			{
-				uint32_t px = ls_output[screen][r][x];
-				uint32_t sx;
+				uint32_t xoff = desc.blit_x0;
+				const uint32_t *src = ls_output[screen][r];
+				uint32_t *blit_row;
+				unsigned tag;
+				uint32_t x;
+				uint32_t sy;
+				int s;
 
-				for (sx = 0; sx < scale; sx++)
-					blit_row[x * scale + sx] = px;
+				if (!desc.display_enabled[screen])
+					continue;
+				for (s = 0; s < screen; s++)
+					if (desc.display_enabled[s])
+						xoff += width * scale;
+				tag = buf_idx ? DMA_TAG_OUT2 : DMA_TAG_OUT;
+				if (armed[buf_idx])
+					wait_tag(tag);
+				blit_row = blit_bufs[buf_idx];
+				if (scale == 4)
+				{
+					vec_uint4 *dst4 = (vec_uint4 *)blit_row;
+					for (x = 0; x + 4 <= width; x += 4, dst4 += 4)
+					{
+						vec_uint4 v = *(const vec_uint4 *)(src + x);
+						dst4[0] = spu_shuffle(v, v, shuf_s4_0);
+						dst4[1] = spu_shuffle(v, v, shuf_s4_1);
+						dst4[2] = spu_shuffle(v, v, shuf_s4_2);
+						dst4[3] = spu_shuffle(v, v, shuf_s4_3);
+					}
+				}
+				else if (scale == 3)
+				{
+					vec_uint4 *dst4 = (vec_uint4 *)blit_row;
+					for (x = 0; x + 4 <= width; x += 4, dst4 += 3)
+					{
+						vec_uint4 v = *(const vec_uint4 *)(src + x);
+						dst4[0] = spu_shuffle(v, v, shuf_s3_0);
+						dst4[1] = spu_shuffle(v, v, shuf_s3_1);
+						dst4[2] = spu_shuffle(v, v, shuf_s3_2);
+					}
+				}
+				else if (scale == 2)
+				{
+					vec_uint4 *dst4 = (vec_uint4 *)blit_row;
+					for (x = 0; x + 4 <= width; x += 4, dst4 += 2)
+					{
+						vec_uint4 v = *(const vec_uint4 *)(src + x);
+						dst4[0] = spu_shuffle(v, v, shuf_s2_0);
+						dst4[1] = spu_shuffle(v, v, shuf_s2_1);
+					}
+				}
+				else
+				{
+					for (x = 0; x < width; x++)
+					{
+						uint32_t px = src[x];
+						for (uint32_t sx = 0; sx < scale; sx++)
+							blit_row[x * scale + sx] = px;
+					}
+				}
+				for (; x < width; x++)
+				{
+					uint32_t px = src[x];
+					for (uint32_t sx = 0; sx < scale; sx++)
+						blit_row[x * scale + sx] = px;
+				}
+				for (sy = 0; sy < scale; sy++)
+				{
+					uint64_t ea = desc.display_ea +
+						(uint64_t)(desc.blit_y0 + (uint32_t)y * scale + sy) *
+							(uint64_t)desc.display_pitch +
+						(uint64_t)xoff * 4;
+					dma_put_tag(blit_row, ea, row_bytes, tag);
+				}
+				armed[buf_idx] = 1;
+				buf_idx ^= 1;
 			}
-			for (sy = 0; sy < scale; sy++)
-			{
-				uint64_t ea = desc.display_ea +
-					(uint64_t)(desc.blit_y0 + (uint32_t)y * scale + sy) *
-						(uint64_t)desc.display_pitch +
-					(uint64_t)xoff * 4;
-				dma_put(blit_row, ea, desc.width * scale * 4);
-			}
-			/* b23: the MFC reads the LS source asynchronously — blit_row
-			   must not be overwritten before this row's puts complete
-			   (b22 tore: the next row's build overwrote blit_row while
-			   the MFC was still reading it, so rows landed with the
-			   wrong pixels). The sy puts all read the same row, so one
-			   wait per (row, screen) is enough. */
-			dma_wait_out();
 		}
+		if (armed[0])
+			wait_tag(DMA_TAG_OUT);
+		if (armed[1])
+			wait_tag(DMA_TAG_OUT2);
 	}
-	dma_wait_out();
+#else
+	_Static_assert(sizeof(fuse_rows) >= 416 * 4 * 4, "blit row must fit fuse_rows");
+	{
+		uint32_t *blit_row = (uint32_t *)fuse_rows;
+		for (r = 0; r < rows; r++)
+		{
+			const int y = chunk + r;
+
+			for (screen = 0; screen < SCREENS; screen++)
+			{
+				uint32_t xoff = desc.blit_x0;
+				uint32_t x;
+				uint32_t sy;
+				int s;
+
+				if (!desc.display_enabled[screen])
+					continue;
+				for (s = 0; s < screen; s++)
+					if (desc.display_enabled[s])
+						xoff += desc.width * scale;
+				for (x = 0; x < desc.width; x++)
+				{
+					uint32_t px = ls_output[screen][r][x];
+					uint32_t sx;
+
+					for (sx = 0; sx < scale; sx++)
+						blit_row[x * scale + sx] = px;
+				}
+				for (sy = 0; sy < scale; sy++)
+				{
+					uint64_t ea = desc.display_ea +
+						(uint64_t)(desc.blit_y0 + (uint32_t)y * scale + sy) *
+							(uint64_t)desc.display_pitch +
+						(uint64_t)xoff * 4;
+					dma_put(blit_row, ea, desc.width * scale * 4);
+				}
+				dma_wait_out();
+			}
+		}
+		dma_wait_out();
+	}
+#endif
 }
 
 static void dma_blit_chunk_filter(int chunk, int rows_out, int fetch_start, int rows_fetch)
@@ -291,7 +396,6 @@ static void dma_blit_chunk_filter(int chunk, int rows_out, int fetch_start, int 
 		for (screen = 0; screen < SCREENS; screen++)
 		{
 			uint32_t xoff = desc.blit_x0;
-			uint32_t x;
 			int s;
 
 			if (!desc.display_enabled[screen])
@@ -307,7 +411,7 @@ static void dma_blit_chunk_filter(int chunk, int rows_out, int fetch_start, int 
 #ifdef __SPU__
 				blit_blend_rows_vec(row0, row1, tmp, width, w256);
 #else
-				for (x = 0; x < width; x++)
+				for (uint32_t x = 0; x < width; x++)
 					tmp[x] = blit_lerp_px(row0[x], row1[x], w256);
 #endif
 			}

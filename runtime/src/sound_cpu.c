@@ -48,7 +48,11 @@ static uint64_t board_time(uint64_t cycles)
 /* the first Z80 cycle at or after the board's 'time' */
 static uint64_t z80_time(uint64_t time)
 {
+#if S32_CPU_CLOCK * 2ull == S32_SOUND_CLOCK * 5ull
+	return (time * 2u + 4u) / 5u;
+#else
 	return (time * S32_SOUND_CLOCK + S32_CPU_CLOCK - 1) / S32_CPU_CLOCK;
+#endif
 }
 
 /* the sound program's ways in (sound_symbols.txt) */

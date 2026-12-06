@@ -6,7 +6,7 @@ ROOT		:= ../..
 BUILD		:= build
 PKGDIR		:= $(BUILD)/pkg
 
-BUILD_TAG	:= b39-fixed
+BUILD_TAG	:= b42-opt
 TITLE		:= OutRunners PS3
 APPID		:= OUTR00001
 CONTENTID	:= UP0001-$(APPID)_00-0000000000000001
@@ -19,10 +19,12 @@ CONTENTID	:= UP0001-$(APPID)_00-0000000000000001
 # changes: always 'make clean' between the two builds.
 PROFILE_BUS	?= 0
 
-PS3DEV		?= $(HOME)/ps3dev-image/rootfs/opt/ps3dev
+PS3DEV		?= /usr/local/ps3dev
 PSL1GHT		?= $(PS3DEV)
 TINY3D		?= $(HOME)/workspace/tiny3d
-HOSTTOOLS	:= $(HOME)/workspace/ps3-tools/bin
+HOSTTOOLS	?= $(if $(wildcard $(HOME)/workspace/ps3-tools/bin/sfo),$(HOME)/workspace/ps3-tools/bin,$(PS3DEV)/bin)
+
+HAS_TINY3D	:= $(wildcard $(TINY3D)/lib/libtiny3d.a)
 
 CC		:= ppu-gcc
 SPUCC		:= spu-gcc
@@ -33,15 +35,17 @@ STRIP		:= ppu-strip
 CFLAGS		:= -O2 -mcpu=cell -std=gnu11 -Wall -Wno-unused-parameter \
 		   -fno-strict-aliasing -fdata-sections -ffunction-sections \
 		   -I$(ROOT)/runtime/include -I$(ROOT)/src -I$(ROOT)/src/sound \
-		   -I$(PSL1GHT)/ppu/include -I$(TINY3D)/lib/include \
+		   -I$(PSL1GHT)/ppu/include \
+		   $(if $(HAS_TINY3D),-I$(TINY3D)/lib/include,-I$(ROOT)/ports/ps3/compat) \
 		   -I$(BUILD)/gen \
 		   -DBUILD_TAG=\"$(BUILD_TAG)\" -DS32_FM_MUTE \
 		   $(if $(filter 1,$(PROFILE_BUS)),-DS32_PROFILE_BUS)
+HOT_CFLAGS	:= $(patsubst -O2,-O3,$(CFLAGS))
 SPUCFLAGS	:= -O2 -std=gnu11 -Wall -Wno-unused-parameter \
 		   -I$(PSL1GHT)/spu/include -I$(ROOT)/ports/ps3/spu
 LDFLAGS		:= -mcpu=cell -Wl,--gc-sections \
-		   -L$(PSL1GHT)/ppu/lib -L$(TINY3D)/lib
-LIBS		:= -ltiny3d -laudio -lrsx -lgcm_sys -lio -lsysutil -lsysmodule -lrt -llv2 -lm
+		   -L$(PSL1GHT)/ppu/lib $(if $(HAS_TINY3D),-L$(TINY3D)/lib)
+LIBS		:= $(if $(HAS_TINY3D),-ltiny3d) -laudio -lrsx -lgcm_sys -lio -lsysutil -lsysmodule -lrt -llv2 -lm
 
 # the game: src/ (all of it, sound program included) + the runtime pieces
 # ports/sdl2 uses. NOT the scaffold (runtime/src/v60.c), the byte-order
@@ -49,6 +53,7 @@ LIBS		:= -ltiny3d -laudio -lrsx -lgcm_sys -lio -lsysutil -lsysmodule -lrt -llv2 
 # unused rf5c68.c.
 SRCS		:= $(ROOT)/ports/ps3/main.c $(ROOT)/ports/ps3/spu_render.c \
 		   $(ROOT)/ports/ps3/spu_repack.c $(ROOT)/ports/ps3/rom_provision.c \
+		   $(if $(HAS_TINY3D),,$(ROOT)/ports/ps3/compat/tiny3d_compat.c) \
 		   $(ROOT)/ports/ps3/pcm_extract.c \
 		   $(ROOT)/ports/ps3/tilesets_extract.c \
 		   $(ROOT)/ports/ps3/sprites_extract.c \
@@ -64,6 +69,9 @@ SRCS		:= $(ROOT)/ports/ps3/main.c $(ROOT)/ports/ps3/spu_render.c \
 		   $(ROOT)/runtime/src/assets_media.c $(ROOT)/runtime/src/assets_midi.c \
 		   $(ROOT)/runtime/src/json.c $(ROOT)/runtime/src/png.c \
 		   $(ROOT)/runtime/src/inflate.c $(ROOT)/runtime/src/sound_cpu.c
+
+OBJS		:= $(patsubst $(ROOT)/%.c,$(BUILD)/obj/%.o,$(SRCS))
+DEPS		:= $(OBJS:.o=.d)
 
 ELF		:= $(BUILD)/outrunners.elf
 STRIPPED	:= $(BUILD)/outrunners_stripped.elf
@@ -87,9 +95,23 @@ $(SPUELF): $(ROOT)/ports/ps3/spu/video_spu.c $(ROOT)/ports/ps3/spu/spu_video.h
 $(SPUBINH): $(SPUELF)
 	python3 $(ROOT)/ports/ps3/spu/gen_bin_h.py $(SPUELF) $@ spu_video_elf
 
-$(ELF): $(SRCS) $(SPUBINH)
+HOT_OBJS	:= $(addprefix $(BUILD)/obj/, \
+		     ports/ps3/main.o ports/ps3/spu_render.o \
+		     runtime/src/video.o runtime/src/machine.o runtime/src/game.o \
+		     runtime/src/assets.o runtime/src/assets_media.o runtime/src/multipcm.o \
+		     runtime/src/sound.o runtime/src/sound_chips.o runtime/src/sound_cpu.o)
+
+$(HOT_OBJS): CFLAGS := $(HOT_CFLAGS)
+
+$(BUILD)/obj/%.o: $(ROOT)/%.c | $(SPUBINH)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+-include $(DEPS)
+
+$(ELF): $(OBJS)
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) $(LIBS) -o $@
+	$(CC) $(OBJS) $(LDFLAGS) $(LIBS) -o $@
 
 $(STRIPPED): $(ELF)
 	$(STRIP) $(ELF) -o $@
@@ -104,14 +126,14 @@ $(PKGDIR)/USRDIR/EBOOT.BIN: $(STRIPPED)
 # The XMB icon is stored as base64 text (ICON0.PNG.b64) — the repo is
 # text-only, so decode it on first build and a fresh clone builds as-is.
 ICON0.PNG: ICON0.PNG.b64
-	base64 -d ICON0.PNG.b64 > ICON0.PNG
+	tr -d '\r' < ICON0.PNG.b64 | base64 -d > ICON0.PNG
 
 pkg: $(PKGDIR)/USRDIR/EBOOT.BIN ICON0.PNG
 	$(HOSTTOOLS)/sfo --title "$(TITLE)" --appid $(APPID) \
 		-f $(HOSTTOOLS)/sfo.xml $(PKGDIR)/PARAM.SFO > /dev/null
 	cp ICON0.PNG $(PKGDIR)/ICON0.PNG
 	@mkdir -p $(PKGDIR)/USRDIR/assets	# all five asset types extract on-device now (Step 2); the PKG carries no assets, just the empty dir the app expects. (Was: cp -r $(ROOT)/assets + 5 rm -rf; the repo no longer ships the ROM-derived assets dir.)
-	$(HOSTTOOLS)/pkg -c $(CONTENTID) $(PKGDIR)/ $(PKGFILE) > /dev/null
+	$(if $(wildcard $(PS3DEV)/bin/pkg.py),python3 $(PS3DEV)/bin/pkg.py,$(HOSTTOOLS)/pkg) -c $(CONTENTID) $(PKGDIR)/ $(PKGFILE) > /dev/null
 	ls -la $(PKGFILE)
 	$(HOSTTOOLS)/pkg --list $(PKGFILE) | head -n 20
 

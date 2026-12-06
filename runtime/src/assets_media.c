@@ -398,6 +398,7 @@ typedef struct
 static sprite_block *sprite_blocks;
 static size_t sprite_block_count;
 static size_t last_block;
+static uint32_t *sprite_words_flat;
 
 /* 1 when the sprites came from the Shape B binary (sprites/sprites.bin),
    0 when they came from the PNGs (sheets.txt + *.png + *.json); main.c logs
@@ -494,10 +495,14 @@ static size_t block_of(uint32_t place)
 
 static uint32_t sprite_word(uint32_t place)
 {
-	const size_t block = block_of(place);
+	if (sprite_words_flat)
+		return place < SPRITE_REGION_WORDS ? sprite_words_flat[place] : 0xffffffffu;
+	{
+		const size_t block = block_of(place);
 
-	/* (no chip holds graphics where no block is) */
-	return block < sprite_block_count ? sprite_blocks[block].words[place - sprite_blocks[block].first] : 0xffffffffu;
+		/* (no chip holds graphics where no block is) */
+		return block < sprite_block_count ? sprite_blocks[block].words[place - sprite_blocks[block].first] : 0xffffffffu;
+	}
 }
 
 /* The pieces of the sheet 'name' (its JSON) added to 'pieces' */
@@ -903,15 +908,48 @@ done:
 /* The sprite sheets, from the Shape B binary when it is there (sprites/
    sprites.bin), else from the PNGs (sheets.txt + *.png + *.json).
    assets_sprites_binary says which path was taken. */
+static void sprite_flatten_blocks(void)
+{
+	uint32_t *flat = (uint32_t *)malloc((size_t)SPRITE_REGION_WORDS * sizeof(uint32_t));
+
+	if (!flat)
+		return;
+	memset(flat, 0xff, (size_t)SPRITE_REGION_WORDS * sizeof(uint32_t));
+	for (size_t block = 0; block < sprite_block_count; block++)
+	{
+		if (sprite_blocks[block].first < SPRITE_REGION_WORDS)
+		{
+			uint32_t copy_count = sprite_blocks[block].count;
+
+			if (copy_count > SPRITE_REGION_WORDS - sprite_blocks[block].first)
+				copy_count = SPRITE_REGION_WORDS - sprite_blocks[block].first;
+			memcpy(flat + sprite_blocks[block].first, sprite_blocks[block].words,
+				(size_t)copy_count * sizeof(uint32_t));
+		}
+		free(sprite_blocks[block].words);
+	}
+	free(sprite_blocks);
+	sprite_blocks = NULL;
+	sprite_block_count = 0;
+	free(sprite_words_flat);
+	sprite_words_flat = flat;
+}
+
 int assets_read_sprites(const char *folder)
 {
+	int ok;
+
 	assets_sprites_binary = 0;
 	if (assets_read_sprites_binary(folder))
 	{
 		assets_sprites_binary = 1;
+		sprite_flatten_blocks();
 		return 1;
 	}
-	return assets_read_sprites_png(folder);
+	ok = assets_read_sprites_png(folder);
+	if (ok)
+		sprite_flatten_blocks();
+	return ok;
 }
 
 /* ---- the samples ---- */
@@ -1396,5 +1434,7 @@ const s32_graphics *assets_graphics(void)
 	graphics.tile_count = TILE_COUNT;
 	graphics.sprite_word = sprite_word;
 	graphics.sprite_banks = 4;
+	graphics.sprite_words = sprite_words_flat;
+	graphics.sprite_words_count = sprite_words_flat ? SPRITE_REGION_WORDS : 0;
 	return &graphics;
 }

@@ -115,6 +115,8 @@ static uint32_t seq[SPU_RENDER_NSPU];
 static bool busy[SPU_RENDER_NSPU];       /* kicked, done not yet observed */
 static uint32_t ticks[SPU_RENDER_NSPU];  /* SPU decrementer ticks of the last render */
 static uint64_t done_us[SPU_RENDER_NSPU]; /* PPU-observed done offset, us from the wait start */
+static uint32_t report_ticks[SPU_RENDER_NSPU];
+static uint64_t report_done_us[SPU_RENDER_NSPU];
 static uint32_t consec_failures;
 static bool blank_logged;       /* a "nodisplay" line was logged for this blank stretch */
 static bool pipe_armed;         /* a frame is in flight */
@@ -239,6 +241,7 @@ void spu_render_blit_geom(int *scale, int *x0, int *y0, int *dw)
    screen order, same rows and bytes — so the 600-frame baseline still
    compares. A single-screen hash compares against nothing: only the frame
    period is comparable across modes. */
+#if 0
 static uint64_t port_frame_hash(void)
 {
 	uint64_t hash = 0xcbf29ce484222325ull;
@@ -262,6 +265,7 @@ static uint64_t port_frame_hash(void)
 	}
 	return hash;
 }
+#endif
 
 static uint64_t now_us(void)
 {
@@ -322,31 +326,43 @@ static bool poll_dones(uint64_t t0)
 }
 
 /* Wait for every busy SPU's done flag, up to timeout_us. Records each one's
-   ticks and done offset as it is observed. */
+   ticks and done offset as it is observed. Spin-polls briefly before sleeping
+   to avoid LV2 sysUsleep (~800 us) oversleep penalty. */
 static bool wait_all_done(uint64_t timeout_us)
 {
 	const uint64_t t0 = now_us();
+	const uint64_t spin_until = t0 + 3000;
 	const uint64_t deadline = t0 + timeout_us;
 
 	for (;;)
 	{
+		uint64_t now;
+
 		if (poll_dones(t0))
 			return true;
-		if (now_us() >= deadline)
+		now = now_us();
+		if (now >= deadline)
 			return false;
-		sysUsleep(50);
+		if (now >= spin_until)
+			sysUsleep(50);
+		else
+			__asm__ volatile("" ::: "memory");
 	}
 }
 
 /* Wait for every SPU's inputs-ready flag (a done flag counts too: a band
-   that finished already had its inputs in). */
+   that finished already had its inputs in). Spin-polls first because LV2
+   sysUsleep(50) sleeps ~800 us while band DMA-in takes ~100 us. */
 static bool wait_inputs_ready(uint64_t timeout_us)
 {
-	const uint64_t deadline = now_us() + timeout_us;
+	const uint64_t t0 = now_us();
+	const uint64_t spin_until = t0 + 3000;
+	const uint64_t deadline = t0 + timeout_us;
 
 	for (;;)
 	{
 		bool all = true;
+		uint64_t now;
 
 		for (int i = 0; i < nspu; i++)
 			if (ctl[i]->inputs_ready != seq[i] && ctl[i]->done != seq[i])
@@ -356,9 +372,13 @@ static bool wait_inputs_ready(uint64_t timeout_us)
 			}
 		if (all)
 			return true;
-		if (now_us() >= deadline)
+		now = now_us();
+		if (now >= deadline)
 			return false;
-		sysUsleep(50);
+		if (now >= spin_until)
+			sysUsleep(50);
+		else
+			__asm__ volatile("" ::: "memory");
 	}
 }
 
@@ -713,6 +733,11 @@ spu_present_t spu_render_frame_ready(int frame_no)
 	consec_failures = 0;
 	blank_logged = false;	/* a clean SPU frame: the screens are back */
 	pipe_armed = false;
+	for (int i = 0; i < SPU_RENDER_NSPU; i++)
+	{
+		report_ticks[i] = ticks[i];
+		report_done_us[i] = done_us[i];
+	}
 
 	/* b24: the deferred blit — the pipe frame is blitted by the SPU at the
 	   start of the NEXT invocation (into the buffer about to be flipped to,
@@ -931,6 +956,8 @@ void spu_render_record_ppu_frame(int frame_no)
 	{
 		ticks[i] = 0;
 		done_us[i] = 0;
+		report_ticks[i] = 0;
+		report_done_us[i] = 0;
 	}
 }
 
@@ -944,10 +971,10 @@ void spu_render_log_periodic(int frame_no, uint64_t frame_us, uint64_t blit_us)
 		frame_no, (unsigned long long)last_hash,
 		(unsigned long long)frame_us, (unsigned long long)blit_us,
 		(unsigned long long)last_inputs_us,
-		ticks[0], ticks[1], ticks[2], ticks[3], ticks[4], ticks[5],
-		(unsigned long long)done_us[0], (unsigned long long)done_us[1],
-		(unsigned long long)done_us[2], (unsigned long long)done_us[3],
-		(unsigned long long)done_us[4], (unsigned long long)done_us[5],
+		report_ticks[0], report_ticks[1], report_ticks[2], report_ticks[3], report_ticks[4], report_ticks[5],
+		(unsigned long long)report_done_us[0], (unsigned long long)report_done_us[1],
+		(unsigned long long)report_done_us[2], (unsigned long long)report_done_us[3],
+		(unsigned long long)report_done_us[4], (unsigned long long)report_done_us[5],
 		(unsigned long long)fallback_count, (unsigned long long)timeout_count,
 		(unsigned long long)error_count);
 	ps3_heartbeat(buf);

@@ -75,6 +75,8 @@ static uint8_t sound_rom_byte(uint32_t offset)
 	const uint8_t *found;
 
 	offset %= S32_SOUND_ROM_SIZE;
+	if (s32_board.sound_byte_rom)
+		return s32_board.sound_byte_rom[offset];
 	if (s32_board.sound_rom || !s32_board.sound_byte_at)
 		return *s32_sound_rom_at(offset);
 	if (!(found = s32_board.sound_byte_at(offset)))

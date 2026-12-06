@@ -479,6 +479,77 @@ static int32_t clamp(int32_t value)
 	return value < -32768 ? -32768 : (value > 32767 ? 32767 : value);
 }
 
+static inline uint8_t pcm_read_fast(const multipcm *chip, uint32_t address, bool use_banks)
+{
+	if (use_banks)
+		return chip->banks[(address >> 19) & 3u][address & 0x7ffffu];
+	return chip->read(address & 0x3fffffu);
+}
+
+static inline void multipcm_generate_voice(multipcm *chip, multipcm_voice *voice,
+	int32_t * __restrict left, int32_t * __restrict right, int count, bool use_banks)
+{
+	for (int i = 0; i < count; ++i)
+	{
+		uint32_t vol;
+		uint32_t spos;
+		uint32_t step;
+		int32_t csample;
+		int32_t fpart;
+		int32_t sample;
+
+		vol = (voice->total_level >> TL_SHIFT) | (voice->pan << 7);
+		spos = voice->offset >> TL_SHIFT;
+		step = voice->step;
+		fpart = (int32_t)(voice->offset & ((1 << TL_SHIFT) - 1));
+		if (voice->reverse)
+			spos = voice->end - spos - 1;
+		if (voice->format & 4)    /* 12 bits: three bytes hold two samples */
+		{
+			const uint32_t address = voice->start + (spos >> 1) * 3;
+			const uint8_t b1 = pcm_read_fast(chip, address + 1, use_banks);
+
+			if (!(spos & 1))
+			{
+				const uint8_t b0 = pcm_read_fast(chip, address, use_banks);
+				csample = (int16_t)((b0 << 8) | ((b1 & 0xf) << 4));
+			}
+			else
+			{
+				const uint8_t b2 = pcm_read_fast(chip, address + 2, use_banks);
+				csample = (int16_t)((b2 << 8) | (b1 & 0xf0));
+			}
+		}
+		else
+			csample = (int16_t)(pcm_read_fast(chip, voice->start + spos, use_banks) << 8);
+
+		sample = (csample * fpart + voice->prev_sample * ((1 << TL_SHIFT) - fpart)) >> TL_SHIFT;
+		if (voice->vibrato)
+		{
+			step = step * (uint32_t)lfo_step(&voice->pitch_lfo);
+			step >>= TL_SHIFT;
+		}
+		voice->offset += step;
+		if (spos ^ (voice->offset >> TL_SHIFT))
+			voice->prev_sample = csample;
+		if (voice->offset >= (voice->end << TL_SHIFT))
+		{
+			voice->offset -= (voice->end - voice->loop) << TL_SHIFT;
+			voice->reverse = false;
+		}
+		if ((voice->total_level >> TL_SHIFT) != voice->dest_total_level)
+			voice->total_level += (uint32_t)voice->total_level_step;
+		if (voice->tremolo)
+		{
+			sample = sample * lfo_step(&voice->amplitude_lfo);
+			sample >>= TL_SHIFT;
+		}
+		sample = (sample * envelope_update(voice)) >> 10;
+		left[i] += (tables.left_pan[vol] * sample) >> TL_SHIFT;
+		right[i] += (tables.right_pan[vol] * sample) >> TL_SHIFT;
+	}
+}
+
 void multipcm_generate(multipcm *chip, int32_t *left, int32_t *right, int count)
 {
 	/* (voice-outer: each voice generates its whole block before the next voice starts, so a voice's
@@ -486,6 +557,8 @@ void multipcm_generate(multipcm *chip, int32_t *left, int32_t *right, int count)
 	   through to the binary search 87% of the time. Exact: the per-sample sums are integer additions,
 	   so reordering them across voices changes nothing; each voice's own state advances in the same
 	   order as before.) */
+	const bool use_banks = chip->banks[0] != NULL;
+
 	memset(left, 0, (size_t)count * sizeof(*left));
 	memset(right, 0, (size_t)count * sizeof(*right));
 	for (int index = 0; index < MULTIPCM_VOICES; ++index)
@@ -494,58 +567,10 @@ void multipcm_generate(multipcm *chip, int32_t *left, int32_t *right, int count)
 
 		if (!voice->playing)
 			continue;
-		for (int i = 0; i < count; ++i)
-		{
-			uint32_t vol;
-			uint32_t spos;
-			uint32_t step;
-			int32_t csample;
-			int32_t fpart;
-			int32_t sample;
-
-			vol = (voice->total_level >> TL_SHIFT) | (voice->pan << 7);
-			spos = voice->offset >> TL_SHIFT;
-			step = voice->step;
-			fpart = (int32_t)(voice->offset & ((1 << TL_SHIFT) - 1));
-			if (voice->reverse)
-				spos = voice->end - spos - 1;
-			if (voice->format & 4)    /* 12 bits: three bytes hold two samples */
-			{
-				const uint32_t address = voice->start + (spos >> 1) * 3;
-
-				if (!(spos & 1))
-					csample = (int16_t)(chip->read(address & 0x3fffff) << 8 | (chip->read((address + 1) & 0x3fffff) & 0xf) << 4);
-				else
-					csample = (int16_t)(chip->read((address + 2) & 0x3fffff) << 8 | (chip->read((address + 1) & 0x3fffff) & 0xf0));
-			}
-			else
-				csample = (int16_t)(chip->read((voice->start + spos) & 0x3fffff) << 8);
-
-			sample = (csample * fpart + voice->prev_sample * ((1 << TL_SHIFT) - fpart)) >> TL_SHIFT;
-			if (voice->vibrato)
-			{
-				step = step * (uint32_t)lfo_step(&voice->pitch_lfo);
-				step >>= TL_SHIFT;
-			}
-			voice->offset += step;
-			if (spos ^ (voice->offset >> TL_SHIFT))
-				voice->prev_sample = csample;
-			if (voice->offset >= (voice->end << TL_SHIFT))
-			{
-				voice->offset -= (voice->end - voice->loop) << TL_SHIFT;
-				voice->reverse = false;
-			}
-			if ((voice->total_level >> TL_SHIFT) != voice->dest_total_level)
-				voice->total_level += (uint32_t)voice->total_level_step;
-			if (voice->tremolo)
-			{
-				sample = sample * lfo_step(&voice->amplitude_lfo);
-				sample >>= TL_SHIFT;
-			}
-			sample = (sample * envelope_update(voice)) >> 10;
-			left[i] += (tables.left_pan[vol] * sample) >> TL_SHIFT;
-			right[i] += (tables.right_pan[vol] * sample) >> TL_SHIFT;
-		}
+		if (use_banks)
+			multipcm_generate_voice(chip, voice, left, right, count, true);
+		else
+			multipcm_generate_voice(chip, voice, left, right, count, false);
 	}
 	for (int i = 0; i < count; ++i)
 	{

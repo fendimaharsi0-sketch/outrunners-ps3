@@ -207,6 +207,8 @@ typedef struct s32_machine
 	uint8_t comm_fg;
 
 	const uint8_t *sound_rom;                       /* 512 KB, owned by the caller; set after s32_init */
+	const uint8_t *sound_byte_rom;                  /* optional flat 512 KB in Z80 chip byte order; overrides
+	                                                   sound_byte_at when set without affecting s32_sound_rom_at */
 	const uint8_t *(*sound_at)(uint32_t offset);    /* without sound_rom: the sound program's data at an offset
 	                                                   of its chip, NULL where it has none (the game's assets:
 	                                                   assets_sound_data) */

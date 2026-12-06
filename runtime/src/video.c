@@ -117,7 +117,7 @@ static struct
 
 	area visible;                           /* 320 or 416 x 224 */
 	layer layers[LAYERS];                   /* the sprites' entry is unused: they have their own buffers */
-	uint16_t sprites[S32_SCREENS][2][HEIGHT][WIDTH] __attribute__((aligned(16)));    /* each screen's frame buffers: one is shown, the
+	uint16_t sprites[S32_SCREENS][2][HEIGHT][WIDTH] __attribute__((aligned(128)));    /* each screen's frame buffers: one is shown, the
 	                                                       list draws into the other. 16-aligned: the SPU
 	                                                       renderer DMAs the shown halves (b13: its offset
 	                                                       was 1492812, 12 mod 16, and spu align FAILed) */
@@ -760,7 +760,7 @@ static void put_sprite_pixel(const sprite_drawing *sprite, int x, int pen, int s
 }
 
 /* A 32-bit word of sprite graphics: from the ROM bank, or from sprite RAM itself */
-static uint32_t sprite_graphics(bool from_ram, uint32_t bank, uint32_t index)
+static inline uint32_t sprite_graphics(bool from_ram, uint32_t bank, uint32_t index)
 {
 	if (from_ram)
 	{
@@ -770,7 +770,13 @@ static uint32_t sprite_graphics(bool from_ram, uint32_t bank, uint32_t index)
 		                           at[3 ^ S32_BYTE_LANE] };
 		return big_endian_word(bytes);
 	}
-	return video.graphics.sprite_word((bank << 20) | (index & 0xfffff));
+	{
+		const uint32_t place = (bank << 20) | (index & 0xfffff);
+
+		if (video.graphics.sprite_words && place < video.graphics.sprite_words_count)
+			return video.graphics.sprite_words[place];
+		return video.graphics.sprite_word(place);
+	}
 }
 
 /* One row of a sprite: words of 8 pens (4 bits) or 4 (8 bits), each pen repeated or skipped by the
@@ -782,7 +788,125 @@ static void draw_sprite_row(const sprite_drawing *sprite, bool from_ram, uint32_
 	const int bits = sprite->bits8 ? 8 : 4;
 	const int pens = 32 / bits;
 	const int pen_mask = (1 << bits) - 1;
+	const bool fast_bounds = (x >= sprite->inside->left && x <= sprite->inside->right) && !sprite->outside_row;
 	int x_accumulator = 0;
+
+	if (fast_bounds && !sprite->shadow)
+	{
+		uint16_t * __restrict__ row = sprite->row;
+
+		if (!sprite->indirect)
+		{
+			const uint16_t base_color = (uint16_t)sprite->color;
+
+			while (x != x_end)
+			{
+				const uint32_t word = sprite_graphics(from_ram, bank, address++);
+				int pen = 0;
+
+				if (word == 0 && x_zoom > 0)
+				{
+					const int64_t need = (int64_t)pens * 0x10000 - x_accumulator;
+
+					if (need > 0)
+					{
+						const int64_t steps = (need + x_zoom - 1) / x_zoom;
+						const int64_t rem = (int64_t)(x_end - x) * x_delta;
+
+						if (steps >= rem)
+						{
+							x = x_end;
+							break;
+						}
+						x += (int)steps * x_delta;
+						x_accumulator += (int)(steps * x_zoom - (int64_t)pens * 0x10000);
+					}
+					else
+						x_accumulator -= pens * 0x10000;
+					continue;
+				}
+				for (int index = 0; index < pens && x != x_end; index++)
+				{
+					const int skipped_pen = (index == 0 || index == pens - 1) ? end_pen : 0;
+
+					pen = (int)(word >> (32 - bits * (index + 1))) & pen_mask;
+					if (pen == 0 || pen == skipped_pen)
+					{
+						if (x_accumulator < 0x10000)
+						{
+							x += x_delta;
+							x_accumulator += x_zoom;
+							while (x_accumulator < 0x10000 && x != x_end)
+							{
+								x += x_delta;
+								x_accumulator += x_zoom;
+							}
+						}
+					}
+					else
+					{
+						const uint16_t px = (uint16_t)(base_color | pen);
+
+						while (x_accumulator < 0x10000 && x != x_end)
+						{
+							row[x] = px;
+							x += x_delta;
+							x_accumulator += x_zoom;
+						}
+					}
+					x_accumulator -= 0x10000;
+				}
+				if (end_pen != 0 && pen == pen_mask)
+					break;
+			}
+		}
+		else
+		{
+			const bool bits8 = sprite->bits8;
+			const uint16_t *table = sprite->table;
+			const int transparent = sprite->transparent_bits;
+
+			while (x != x_end)
+			{
+				const uint32_t word = sprite_graphics(from_ram, bank, address++);
+				int pen = 0;
+
+				for (int index = 0; index < pens && x != x_end; index++)
+				{
+					const int skipped_pen = (index == 0 || index == pens - 1) ? end_pen : 0;
+
+					pen = (int)(word >> (32 - bits * (index + 1))) & pen_mask;
+					if (pen != skipped_pen)
+					{
+						const int pixel = bits8 ? (table[pen >> 4] | (pen & 0x0f)) : table[pen];
+
+						if ((pixel & transparent) != transparent)
+						{
+							const uint16_t px = (uint16_t)pixel;
+
+							while (x_accumulator < 0x10000 && x != x_end)
+							{
+								row[x] = px;
+								x += x_delta;
+								x_accumulator += x_zoom;
+							}
+							x_accumulator -= 0x10000;
+							continue;
+						}
+					}
+					while (x_accumulator < 0x10000 && x != x_end)
+					{
+						x += x_delta;
+						x_accumulator += x_zoom;
+					}
+					x_accumulator -= 0x10000;
+				}
+				if (end_pen != 0 && pen == pen_mask)
+					break;
+			}
+		}
+		return;
+	}
 
 	while (x != x_end)
 	{
@@ -918,31 +1042,72 @@ static int draw_sprite(uint32_t entry, int x_offset, int y_offset, const area *i
 	x_end = x + x_delta * width;
 	y_end = y + y_delta * height;
 
+	if (inside->left > inside->right || inside->top > inside->bottom)
+		return taken;
+
 	/* rows end at the sprite's width, or at the clip. (MAME tests a flipped sprite's end against the clip's
 	   right edge instead of its left one, so the sprite runs on to the left edge reading whatever follows
 	   it in the ROM: an opaque one, which ignores end codes, leaves copies of the next frames there. The
 	   reference, tools/core/system32/reference/mame/sega/segas32_v.cpp, has the same line fixed.) */
-	if (x_delta > 0 && x_end > inside->right)
+	if (x_delta > 0)
 	{
-		x_end = inside->right + 1;
-		if (x >= x_end)
+		if (x_end <= inside->left)
 			return taken;
+		if (x_end > inside->right + 1)
+		{
+			x_end = inside->right + 1;
+			if (x >= x_end)
+				return taken;
+		}
 	}
-	if (x_delta < 0 && x_end < inside->left)
+	else
 	{
-		x_end = inside->left - 1;
-		if (x <= x_end)
+		if (x_end >= inside->right)
 			return taken;
+		if (x_end < inside->left - 1)
+		{
+			x_end = inside->left - 1;
+			if (x <= x_end)
+				return taken;
+		}
+	}
+
+	if (y_delta > 0)
+	{
+		if (y_end <= inside->top || y > inside->bottom)
+			return taken;
+		if (y < inside->top)
+		{
+			const uint64_t tot = (uint64_t)(inside->top - y) * (uint32_t)y_zoom;
+
+			address += (uint32_t)(source_width * (tot >> 16));
+			y_accumulator = (int)(tot & 0xffffu);
+			y = inside->top;
+		}
+		if (y_end > inside->bottom + 1)
+			y_end = inside->bottom + 1;
+	}
+	else
+	{
+		if (y_end >= inside->bottom || y < inside->top)
+			return taken;
+		if (y > inside->bottom)
+		{
+			const uint64_t tot = (uint64_t)(y - inside->bottom) * (uint32_t)y_zoom;
+
+			address += (uint32_t)(source_width * (tot >> 16));
+			y_accumulator = (int)(tot & 0xffffu);
+			y = inside->bottom;
+		}
+		if (y_end < inside->top - 1)
+			y_end = inside->top - 1;
 	}
 
 	for (int row = y; row != y_end; row += y_delta)
 	{
-		if (row >= inside->top && row <= inside->bottom)
-		{
-			sprite.row = video.sprites[screen][video.shown_sprites ^ 1][row];
-			sprite.outside_row = row >= outside->top && row <= outside->bottom;
-			draw_sprite_row(&sprite, from_ram, bank, address, x, x_end, x_delta, x_zoom, end_pen);
-		}
+		sprite.row = video.sprites[screen][video.shown_sprites ^ 1][row];
+		sprite.outside_row = row >= outside->top && row <= outside->bottom;
+		draw_sprite_row(&sprite, from_ram, bank, address, x, x_end, x_delta, x_zoom, end_pen);
 		/* the zoom steps through the source rows */
 		y_accumulator += y_zoom;
 		address += (uint32_t)(source_width * (y_accumulator >> 16));
@@ -1009,12 +1174,8 @@ void s32_video_sprites(bool erase, bool draw)
 {
 	if (erase)
 		for (int screen = 0; screen < S32_SCREENS; screen++)
-		{
-			uint16_t *shown = &video.sprites[screen][video.shown_sprites][0][0];
-
-			for (size_t index = 0; index < (size_t)HEIGHT * WIDTH; index++)
-				shown[index] = 0xffff;
-		}
+			memset(&video.sprites[screen][video.shown_sprites][0][0], 0xff,
+				(size_t)HEIGHT * WIDTH * sizeof(uint16_t));
 	if (draw)
 	{
 		video.shown_sprites ^= 1;
@@ -1693,7 +1854,7 @@ void s32_video_draw_frame_fused(void)
 	const int width = bit(video_register(0x00), 15) ? 416 : 320;
 	zoomed_setup zoom[2];
 	scrolled_setup scroll[2];
-	text_setup text;
+	text_setup text = { 0, false };
 	bitmap_setup bitmap;
 	backdrop_setup backdrop;
 	mix_state states[S32_SCREENS];
@@ -1807,6 +1968,8 @@ void s32_video_init(const uint8_t *tiles, size_t tiles_size, const uint8_t *spri
 	graphics.tile_count = count;
 	graphics.sprite_word = image_sprite_word;
 	graphics.sprite_banks = video.sprite_rom_words >> 20;
+	graphics.sprite_words = NULL;
+	graphics.sprite_words_count = 0;
 	s32_video_init_graphics(&graphics);
 }
 

@@ -40,6 +40,8 @@ typedef struct
 	uint32_t tile_count;
 	uint32_t (*sprite_word)(uint32_t place);
 	uint32_t sprite_banks;                  /* of 1M words */
+	const uint32_t *sprite_words;           /* optional flat sprite ROM for direct O(1) reads */
+	uint32_t sprite_words_count;
 } s32_graphics;
 
 /* Hooks the video to s32_board, drawing with 'graphics' (kept by the caller) */
