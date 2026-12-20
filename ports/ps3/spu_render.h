@@ -90,6 +90,7 @@ bool spu_render_frame_blitted(void);
    the SPU blit (the launch descriptor): integer scale, first displayed
    column/row, and displayed width, all in display pixels. */
 void spu_render_blit_geom(int *scale, int *x0, int *y0, int *dw);
+void spu_render_fit_geom(int *x0, int *y0, int *dw, int *dh);
 
 /* b18 display mode: which screens the port shows. 0 = both screens (the
    default, pre-b18 behavior), 1 = screen 0 only (player 1), 2 = screen 1
@@ -114,6 +115,7 @@ void spu_render_set_xmb_open(bool open);
    presents it with the RSX textured quad instead — the SPU must not also
    write the frame into the display buffer. */
 void spu_render_set_filter(bool on);
+void spu_render_set_rsx_present(bool on);
 
 int spu_render_display_mode(void);
 bool spu_render_screen_shown(int screen);

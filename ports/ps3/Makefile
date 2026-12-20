@@ -6,7 +6,7 @@ ROOT		:= ../..
 BUILD		:= build
 PKGDIR		:= $(BUILD)/pkg
 
-BUILD_TAG	:= b42-opt
+BUILD_TAG	:= b46-sdtv
 TITLE		:= OutRunners PS3
 APPID		:= OUTR00001
 CONTENTID	:= UP0001-$(APPID)_00-0000000000000001
@@ -78,6 +78,9 @@ STRIPPED	:= $(BUILD)/outrunners_stripped.elf
 PKGFILE		:= $(BUILD)/outrunners-$(BUILD_TAG).pkg
 SPUELF		:= $(BUILD)/gen/video_spu.elf
 SPUBINH		:= $(BUILD)/gen/spu_video_bin.h
+CRTSHADERSH	:= $(BUILD)/gen/crt_shaders.h
+SHADER_DIR	:= $(ROOT)/ports/ps3/shaders
+GEN_DEPS	:= $(SPUBINH) $(if $(HAS_TINY3D),,$(CRTSHADERSH))
 
 .PHONY: all clean pkg
 
@@ -95,6 +98,28 @@ $(SPUELF): $(ROOT)/ports/ps3/spu/video_spu.c $(ROOT)/ports/ps3/spu/spu_video.h
 $(SPUBINH): $(SPUELF)
 	python3 $(ROOT)/ports/ps3/spu/gen_bin_h.py $(SPUELF) $@ spu_video_elf
 
+$(BUILD)/gen/post.vpo: $(SHADER_DIR)/post.vcg
+	@mkdir -p $(BUILD)/gen
+	cgcomp -v $< $@ >/dev/null
+
+$(BUILD)/gen/post%.fpo: $(SHADER_DIR)/post.fcg $(SHADER_DIR)/fpcheck.py
+	@mkdir -p $(BUILD)/gen
+	cpp -P -DPOST=$* $< > $(BUILD)/gen/post$*.fcg
+	cgc -quiet -profile fp40 -o $(BUILD)/gen/post$*.fp40 $(BUILD)/gen/post$*.fcg
+	python3 $(SHADER_DIR)/fpcheck.py $(BUILD)/gen/post$*.fp40
+	cgcomp -f -Wcg,-nofastprecision $(BUILD)/gen/post$*.fcg $@ >/dev/null
+
+$(BUILD)/gen/blit.fpo: $(SHADER_DIR)/blit.fcg $(SHADER_DIR)/fpcheck.py
+	@mkdir -p $(BUILD)/gen
+	cgc -quiet -profile fp40 -o $(BUILD)/gen/blit.fp40 $<
+	python3 $(SHADER_DIR)/fpcheck.py $(BUILD)/gen/blit.fp40
+	cgcomp -f -Wcg,-nofastprecision $< $@ >/dev/null
+
+$(CRTSHADERSH): $(BUILD)/gen/post.vpo $(BUILD)/gen/post1.fpo $(BUILD)/gen/post2.fpo $(BUILD)/gen/post3.fpo $(BUILD)/gen/blit.fpo
+	@mkdir -p $(BUILD)/gen
+	python3 -c "import sys; out=open(sys.argv[1],'w'); [out.write('static const unsigned char %s[] __attribute__((aligned(128))) = {%s};\n' % (name, ','.join(map(str, open(path,'rb').read())))) for name,path in zip(sys.argv[2::2], sys.argv[3::2])]; out.close()" \
+		$@ post_vpo $(BUILD)/gen/post.vpo post1_fpo $(BUILD)/gen/post1.fpo post2_fpo $(BUILD)/gen/post2.fpo post3_fpo $(BUILD)/gen/post3.fpo blit_fpo $(BUILD)/gen/blit.fpo
+
 HOT_OBJS	:= $(addprefix $(BUILD)/obj/, \
 		     ports/ps3/main.o ports/ps3/spu_render.o \
 		     runtime/src/video.o runtime/src/machine.o runtime/src/game.o \
@@ -103,7 +128,7 @@ HOT_OBJS	:= $(addprefix $(BUILD)/obj/, \
 
 $(HOT_OBJS): CFLAGS := $(HOT_CFLAGS)
 
-$(BUILD)/obj/%.o: $(ROOT)/%.c | $(SPUBINH)
+$(BUILD)/obj/%.o: $(ROOT)/%.c | $(GEN_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 

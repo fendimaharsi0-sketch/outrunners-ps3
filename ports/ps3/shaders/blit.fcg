@@ -1,0 +1,6 @@
+/* Simple texture copy for aspect-fit nearest/bilinear presentation on RSX.
+   Reuses post.vcg (which outputs oUv : TEXCOORD0). */
+float4 main(float2 uv : TEXCOORD0, uniform sampler2D tex) : COLOR
+{
+    return tex2D(tex, uv);
+}

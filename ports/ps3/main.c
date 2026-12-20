@@ -33,7 +33,7 @@
  *      L3 (player 1)          service          R3 (player 1)  test (operator menu)
  *      Start + Select         quit to XMB (either player, b36)
  *      Triangle               display mode: screen 1 / screen 2 / dual (b18, both players since b36)
- *      Circle (player 1)      bilinear filter on/off (b33)
+ *      Circle (player 1)      filter: off / bilinear / crt-flat / crt-curve / scanline
  */
 #include "s32/machine.h"
 #include "s32/program.h"
@@ -118,10 +118,36 @@ static unsigned audio_last_w, audio_win_frames, audio_win_blocks;
    mode never writes. */
 static int display_clear_pending;
 
-/* b30: the RSX bilinear filter (Circle toggle, session-only, default off).
-   When on, on_frame_shown presents via the RSX textured quad instead of
-   the PPU memcpy blit, and the SPU deferred blit is suppressed. */
-static bool bilinear_filter;
+/* Video filter mode (Circle toggle, session-only, default 0 = off/nearest):
+   0 = off (nearest, SPU blit)
+   1 = bilinear (SPU blit)
+   2 = crt-flat (RSX shader POST=2)
+   3 = crt-curve (RSX shader POST=1)
+   4 = scanline (RSX shader POST=3) */
+static int filter_mode;
+
+static int filter_to_crt_mode(int mode)
+{
+	switch (mode)
+	{
+		case 2: return TINY3D_CRT_FLAT;
+		case 3: return TINY3D_CRT_CURVE;
+		case 4: return TINY3D_CRT_SCANLINE;
+		default: return TINY3D_CRT_OFF;
+	}
+}
+
+static const char *filter_mode_name(int mode)
+{
+	switch (mode)
+	{
+		case 1: return "filter bilinear";
+		case 2: return "filter crt-flat";
+		case 3: return "filter crt-curve";
+		case 4: return "filter scanline";
+		default: return "filter off";
+	}
+}
 /* b28: set by the XMB park in on_frame_done when the menu closes; the next
    on_frame_shown drops the parked gap from the slice period. */
 static int frame_shown_gap;
@@ -174,7 +200,7 @@ void ps3_heartbeat(const char *msg)
 	}
 	fprintf(hb_file, "%llu %s\n", (unsigned long long)now_us(), msg);
 	if (hb_calls < 80 || strstr(msg, "error") || strstr(msg, "timeout") || strstr(msg, "FAIL")
-		|| strstr(msg, "mode") || strstr(msg, "xmb") || strstr(msg, "bilinear") || strstr(msg, "program_run"))
+		|| strstr(msg, "mode") || strstr(msg, "xmb") || strstr(msg, "filter") || strstr(msg, "program_run"))
 		fflush(hb_file);
 	hb_calls++;
 }
@@ -443,6 +469,58 @@ static uint64_t blit_frame(int shown_count)
 	return now_us() - t0;
 }
 
+static bool is_sdtv_output(void)
+{
+	/* NTSC 480i/480p (<= 480) and PAL 576i/576p (<= 576) */
+	return Video_Resolution.height > 0 && Video_Resolution.height <= 576;
+}
+
+static uint64_t present_frame(int shown_count)
+{
+	int crt_mode = filter_to_crt_mode(filter_mode);
+
+	if (is_sdtv_output())
+		return blit_frame(shown_count);
+
+	if (Video_Resolution.width > 0 && Video_Resolution.height > 0)
+	{
+		int fit_x0, fit_y0, fit_dw, fit_dh;
+		int int_scale, int_x0, int_y0, int_dw;
+		bool need_rsx_fit;
+
+		spu_render_fit_geom(&fit_x0, &fit_y0, &fit_dw, &fit_dh);
+		spu_render_blit_geom(&int_scale, &int_x0, &int_y0, &int_dw);
+		need_rsx_fit = (fit_dw != int_dw) || (fit_dh != S32_VIDEO_HEIGHT * int_scale);
+
+		if (crt_mode == TINY3D_CRT_OFF && need_rsx_fit)
+			crt_mode = (filter_mode == 1) ? TINY3D_PRESENT_LINEAR : TINY3D_PRESENT_NEAREST;
+
+		if (crt_mode != TINY3D_CRT_OFF)
+		{
+			const u32 *pixels[2] = { NULL, NULL };
+			int widths[2] = { 0, 0 };
+			uint64_t t0 = now_us();
+
+			for (int screen = 0; screen < 2; screen++)
+			{
+				if (!spu_render_screen_shown(screen))
+					continue;
+				pixels[screen] = s32_video_frame(screen, &widths[screen]);
+			}
+			if (tiny3d_PresentCRT(crt_mode, pixels[0], widths[0], pixels[1], widths[1],
+				S32_VIDEO_HEIGHT, S32_VIDEO_MAX_WIDTH,
+				fit_x0, fit_y0, fit_dw, fit_dh) == 0)
+				return now_us() - t0;
+			/* soft-fail: fall back to CPU blit if RSX present failed */
+			ps3_heartbeat("rsx present fallback to ppu blit");
+			filter_mode = 0;
+			spu_render_set_filter(false);
+			spu_render_set_rsx_present(false);
+		}
+	}
+	return blit_frame(shown_count);
+}
+
 static void on_frame_shown(void)
 {
 	static int shown_count;
@@ -562,7 +640,7 @@ static void on_frame_shown(void)
 		if (spu_render_frame_blitted())
 			blit_us = 0;
 		else
-			blit_us = blit_frame(shown_count);
+			blit_us = present_frame(shown_count);
 		slice_blit_us += blit_us;
 		if (shown_count < 3)
 			hb_num("blitted", shown_count);
@@ -575,7 +653,7 @@ static void on_frame_shown(void)
 		s32_video_draw_frame();
 		if (shown_count < 3)
 			hb_num("drawn", shown_count);
-		blit_us = blit_frame(shown_count);
+		blit_us = present_frame(shown_count);
 		slice_blit_us += blit_us;
 		if (shown_count < 3)
 			hb_num("blitted", shown_count);
@@ -605,7 +683,7 @@ static void on_frame_shown(void)
 		if (!launched && present != SPU_PRESENT_PPU)
 		{
 			s32_video_draw_frame();
-			slice_blit_us += blit_frame(shown_count);
+			slice_blit_us += present_frame(shown_count);
 			flip_timed();
 			/* a PPU frame was displayed with no hash line yet (present was
 			   NOTHING, so frame_ready hashed nothing): record it. When present
@@ -685,15 +763,26 @@ static void on_controls_update(void)
 			   is ignored; and test (R3, a level) works, while service
 			   was a 1-frame pulse. */
 			service = pad->BTN_L3 != 0;
-			/* Circle toggles the SPU bilinear filter (b33): one switch
-			   per press. Default off — the crisp nearest-neighbour blit
-			   stays the look; the filter is for those who like smoothing.
-			   Session-only. Player 1 only. */
+			/* Circle cycles the display filter (player 1 only, session-only):
+			   off -> bilinear -> crt-flat -> crt-curve -> scanline -> off.
+			   Locked to integer + nearest on 480p/576p SDTV (real CRT TV safety/sharpness). */
 			if (pad->BTN_CIRCLE && !circle_prev)
 			{
-				bilinear_filter = !bilinear_filter;
-				spu_render_set_filter(bilinear_filter);
-				ps3_heartbeat(bilinear_filter ? "bilinear filter on" : "bilinear filter off");
+				if (is_sdtv_output())
+				{
+					filter_mode = 0;
+					spu_render_set_filter(false);
+					spu_render_set_rsx_present(false);
+					ps3_heartbeat("filter locked nearest (SDTV)");
+				}
+				else
+				{
+					filter_mode = (filter_mode + 1) % 5;
+					spu_render_set_filter(filter_mode == 1);
+					spu_render_set_rsx_present(filter_mode >= 2);
+					display_clear_pending = 1;
+					ps3_heartbeat(filter_mode_name(filter_mode));
+				}
 			}
 			circle_prev = pad->BTN_CIRCLE != 0;
 		}

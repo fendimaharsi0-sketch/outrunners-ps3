@@ -148,6 +148,13 @@ void spu_render_set_filter(bool on)
 	filter_on = on;
 }
 
+static bool rsx_present_active;
+
+void spu_render_set_rsx_present(bool on)
+{
+	rsx_present_active = on;
+}
+
 void spu_render_set_display_mode(int mode)
 {
 	display_mode = mode < 0 ? 0 : (mode > 2 ? 2 : mode);
@@ -230,6 +237,55 @@ void spu_render_blit_geom(int *scale, int *x0, int *y0, int *dw)
 	*x0 = (res_w - total * s) / 2;
 	*y0 = (res_h - SPU_VIDEO_HEIGHT * s) / 2;
 	*dw = total * s;
+}
+
+/* Aspect-ratio fit geometry inside the full display resolution without cropping
+   (non-integer scale for the RSX presentation path, eliminating top/bottom bars
+   on 1080p single-screen mode). */
+void spu_render_fit_geom(int *x0, int *y0, int *dw, int *dh)
+{
+	int total = 0;
+	int res_w = (int)Video_Resolution.width;
+	int res_h = (int)Video_Resolution.height;
+	int w, h;
+
+	for (int screen = 0; screen < SPU_VIDEO_SCREENS; screen++)
+	{
+		int sw = 0;
+
+		if (!spu_render_screen_shown(screen))
+			continue;
+		(void)s32_video_frame(screen, &sw);
+		total += sw;
+	}
+	if (total <= 0 || res_w <= 0 || res_h <= 0)
+	{
+		*x0 = 0;
+		*y0 = 0;
+		*dw = 0;
+		*dh = 0;
+		return;
+	}
+	if (total * res_h <= res_w * SPU_VIDEO_HEIGHT)
+	{
+		h = res_h;
+		w = (total * res_h + SPU_VIDEO_HEIGHT / 2) / SPU_VIDEO_HEIGHT;
+		w &= ~1;
+	}
+	else
+	{
+		w = res_w;
+		h = (SPU_VIDEO_HEIGHT * res_w + total / 2) / total;
+		h &= ~1;
+	}
+	if (w > res_w)
+		w = res_w;
+	if (h > res_h)
+		h = res_h;
+	*x0 = (res_w - w) / 2;
+	*y0 = (res_h - h) / 2;
+	*dw = w;
+	*dh = h;
 }
 
 /* b18: the frame hash, over the displayed screens only. The game's
@@ -779,8 +835,18 @@ spu_present_t spu_render_frame_ready(int frame_no)
 		   launch); the b30 RSX textured present it used to gate is
 		   gone (b32's init failed silently on hardware, so the filter
 		   fell back to the PPU blit: no effect, ~5 ms slower). */
-		prev_frame_blittable = blit_ok && !xmb_open;
-		last_blitted = blit_ok && !xmb_open;
+		bool is_sdtv = (Video_Resolution.height > 0 && Video_Resolution.height <= 576);
+		bool need_rsx_fit = false;
+
+		if (!is_sdtv)
+		{
+			int fit_x0, fit_y0, fit_dw, fit_dh;
+
+			spu_render_fit_geom(&fit_x0, &fit_y0, &fit_dw, &fit_dh);
+			need_rsx_fit = (fit_dw != blit_dw) || (fit_dh != SPU_VIDEO_HEIGHT * blit_scale);
+		}
+		prev_frame_blittable = blit_ok && !xmb_open && (is_sdtv || (!rsx_present_active && !need_rsx_fit));
+		last_blitted = prev_frame_blittable;
 	}
 
 	/* b25: per-frame hash skipped (release step, ~1.4 ms/frame) — the
@@ -871,7 +937,7 @@ bool spu_render_frame_launch(int frame_no)
 		ctl[i]->desc.blit_y0 = (uint32_t)ready_blit_y0;
 		ctl[i]->desc.blit_dw = (uint32_t)ready_blit_dw;
 		ctl[i]->desc.has_prev = prev_frame_blittable ? 1u : 0u;
-		ctl[i]->desc.blit_filter = filter_on ? 1u : 0u;
+		ctl[i]->desc.blit_filter = (filter_on && Video_Resolution.height > 576) ? 1u : 0u;
 	}
 
 	/* the descriptors, from the state just presented (enabled[] was

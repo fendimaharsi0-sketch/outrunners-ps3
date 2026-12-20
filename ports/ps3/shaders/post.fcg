@@ -1,0 +1,100 @@
+/* CRT picture filters (ported from another_pcsx_rearmed_for_ps3 post.fcg):
+   1 = CRT-Curve (beam scanlines + aperture grille + curvature + edge vignette)
+   2 = CRT-Flat  (beam scanlines + aperture grille, no curvature)
+   3 = Scanline  (beam scanlines only)
+
+   Note: all math stays in float (R-regs only) because cgc fp40 + cgcomp does
+   not track hardware R_n <-> H_{2n}/H_{2n+1} register aliasing on RSX. */
+#ifndef POST
+#define POST 1
+#endif
+
+float3 colour(float3 c, float4 m0, float4 m1, float4 m2)
+{
+    return saturate(m0.xyz * c.r + m1.xyz * c.g + m2.xyz * c.b);
+}
+
+/* Scanline beam weight exp2(-0.85 d^2 / bw^2) * taper, d the distance from
+   the line centre in lines, bw the beam width lerp'ed from the line colour
+   (CRT 0.24..0.45, scanlines alone 0.30..0.50), evaluated without SFU ops:
+   g(col) = 0.85/(4 bw^2) as a degree-4 polynomial in col, then
+   exp2(-t) = h(t/4)^4 with h a cubic fit. */
+float3 beam_sl(float d, float3 col)
+{
+#if POST == 3
+    float3 g = (((0.46931669f * col - 1.67796002f) * col + 2.80439182f) * col
+                  - 3.10455460f) * col + 2.35977354f;
+#else
+    float3 g = (((1.47401400f * col - 4.84067700f) * col + 7.01277200f) * col
+                  - 6.27696300f) * col + 3.68385100f;
+#endif
+    float3 u = (d * d) * g;
+    float3 h = 1.0f + u * (-0.69043029f + u * (0.22596656f - 0.03514531f * u));
+    h *= h;
+    h *= h;
+    return h * saturate((1.0f - d) * 2.5f);
+}
+
+#if POST == 1 || POST == 2
+/* Aperture grille: screen columns sit at 1/6, 3/6, 5/6 mod 1 (wpos.x = n + 0.5). */
+float3 crt_mask(float wx)
+{
+    float t = frac(wx * (1.0f / 3.0f));
+    float3 hit = (float3)(abs(t - float3(1.0f / 6.0f, 0.5f, 5.0f / 6.0f)) < (float3)(1.0f / 6.0f));
+    return hit * 0.3f + 0.7f;
+}
+#endif
+
+float3 fast_sqrt01(float3 x)
+{
+    float3 c = saturate(x);
+    return c * rsqrt(max(c, (float3)1.0e-5f));
+}
+
+float4 main(float2 uv : TEXCOORD0, float2 px : TEXCOORD1, float4 inv_span : TEXCOORD2,
+            float4 vbounds : TEXCOORD3, float2 pic : TEXCOORD4,
+            float4 m0 : TEXCOORD5, float4 m1 : TEXCOORD6, float4 m2 : TEXCOORD7, float4 wpos : WPOS,
+            uniform sampler2D tex) : COLOR
+{
+    float3 o;
+    float edge = 1.0f;
+    float2 inv_px = inv_span.xy;
+    float2 span = inv_span.zw;
+    float v_min = vbounds.x, v_max = vbounds.y;
+#if POST == 1
+    float2 c = pic * 2.0f - 1.0f;
+    float2 w = c * (1.0f + c.yx * c.yx * float2(0.03f, 0.0225f));
+    float2 wc = clamp(w, -1.0f, 1.0f);
+    uv += (wc - c) * 0.5f * span;
+    float2 w2 = saturate(w * w);
+    float corner = (1.0f - (1.0f - w2.x) * (1.0f - w2.y)) * 1.002f;
+    edge = saturate((1.0f - corner) * vbounds.z);
+#endif
+    float2 p = uv * inv_px;
+    float cx = floor(p.x - 0.5f) + 0.5f;
+    float fx = p.x - cx;
+    fx = fx * fx * (3.0f - 2.0f * fx);
+    float sx = (cx + fx) * px.x;
+#if POST == 1
+    float line_rate = abs(ddx(p.y)) + abs(ddy(p.y));
+#else
+    float line_rate = abs(ddy(p.y));
+#endif
+    float mf = saturate((line_rate - 0.45f) * (1.0f / 0.45f));
+    float scan_fade = 1.0f - mf * mf * (3.0f - 2.0f * mf);
+    float y0 = floor(p.y - 0.5f) + 0.5f, y1 = y0 + 1.0f;
+    float d0 = saturate(p.y - y0), d1 = 1.0f - d0;
+    float3 col0 = tex2D(tex, float2(sx, clamp(y0 * px.y, v_min, v_max))).rgb;
+    float3 col1 = tex2D(tex, float2(sx, clamp(y1 * px.y, v_min, v_max))).rgb;
+    float3 sl0 = beam_sl(d0, col0);
+    float3 sl1 = beam_sl(d1, col1);
+    float3 lin0 = col0 * col0, lin1 = col1 * col1;
+    float3 beam = lin0 * sl0 + lin1 * sl1;
+    float3 flat = (lin0 + lin1) * 0.38f;
+#if POST == 3
+    o = fast_sqrt01(lerp(flat, beam, scan_fade) * 1.3f);
+#else
+    o = fast_sqrt01(lerp(flat, beam, scan_fade) * crt_mask(wpos.x) * 1.7f);
+#endif
+    return float4(colour(o, m0, m1, m2) * edge, 1.0f);
+}
