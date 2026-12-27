@@ -6,7 +6,7 @@ ROOT		:= ../..
 BUILD		:= build
 PKGDIR		:= $(BUILD)/pkg
 
-BUILD_TAG	:= b46-sdtv
+BUILD_TAG	:= b47-r2l2
 TITLE		:= OutRunners PS3
 APPID		:= OUTR00001
 CONTENTID	:= UP0001-$(APPID)_00-0000000000000001

@@ -27,7 +27,7 @@
  *
  *    Controls (PS1-era style; per player, player 2 on the second pad):
  *      left stick X or D-pad  the wheel (stick analog, D-pad full lock)
- *      Cross                  gas (full)       Square   brake (full)
+ *      Cross / R2             gas (full / analog)  Square / L2   brake (full / analog)
  *      R1 / L1                shift up / down
  *      Start                  start            Select   coin
  *      L3 (player 1)          service          R3 (player 1)  test (operator menu)
@@ -746,9 +746,23 @@ static void on_controls_update(void)
 			else
 				wheels[player] = WHEEL_CENTRE;
 		}
-		/* PS1-era pedals: buttons, full on or off */
-		gases[player] = pad->BTN_CROSS ? 0xff : 0;
-		brakes[player] = pad->BTN_SQUARE ? 0xff : 0;
+		/* Pedals: Cross/Square (full on or off) plus R2/L2 (analog pressure,
+		   with digital button fallback for controllers without pressure data) */
+		{
+			int r2 = (int)(pad->PRE_R2 & 0xff);
+			int l2 = (int)(pad->PRE_L2 & 0xff);
+
+			if (r2 == 0 && pad->BTN_R2)
+				r2 = 0xff;
+			else if (r2 < 8 && !pad->BTN_R2)
+				r2 = 0;
+			if (l2 == 0 && pad->BTN_L2)
+				l2 = 0xff;
+			else if (l2 < 8 && !pad->BTN_L2)
+				l2 = 0;
+			gases[player] = pad->BTN_CROSS ? 0xff : r2;
+			brakes[player] = pad->BTN_SQUARE ? 0xff : l2;
+		}
 		shift_up[player] = pad->BTN_R1 != 0;
 		shift_down[player] = pad->BTN_L1 != 0;
 		coin[player] = pad->BTN_SELECT != 0;
