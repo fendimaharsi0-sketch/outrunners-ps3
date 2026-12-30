@@ -33,6 +33,12 @@ void program_run(void);
    where they are (their stacks are not freed): a port stops it to quit */
 void program_stop(void);
 
+/* Optional hook invoked on restart before program_reset() re-enters game_entry() */
+void program_set_restart_callback(void (*callback)(void));
+
+/* Request a clean restart at the end of the current frame, reusing existing task stacks */
+void program_request_restart(void);
+
 /* The board's interrupt line (s32_board.irq_changed) */
 void program_irq_line(bool asserted);
 

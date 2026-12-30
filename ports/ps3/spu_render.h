@@ -116,6 +116,8 @@ void spu_render_set_xmb_open(bool open);
    write the frame into the display buffer. */
 void spu_render_set_filter(bool on);
 void spu_render_set_rsx_present(bool on);
+void spu_render_set_widescreen(bool on);
+bool spu_render_widescreen(void);
 
 int spu_render_display_mode(void);
 bool spu_render_screen_shown(int screen);

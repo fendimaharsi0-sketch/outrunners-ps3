@@ -16,6 +16,7 @@
 #include "host/tasks.h"
 #include "s32/byte_order.h"
 
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -47,6 +48,7 @@ typedef struct
 	host_task *native;
 	uint32_t frame;                       /* the interrupt frame a new task starts from */
 	uint32_t token;                       /* what 0[R24] holds while it waits */
+	bool restarted;                       /* true when reused after program_request_restart() */
 	uintptr_t context[CONTEXT_LIMIT];     /* a number, or a pointer into the game's state (game_context) */
 } game_task;
 
@@ -56,6 +58,10 @@ static game_task *waiting_task;
 static uint32_t tokens;
 static bool swap_pending;
 static host_task *main_task;
+static jmp_buf restart_env;
+static jmp_buf task1_env;
+static bool restart_requested;
+static void (*restart_callback)(void);
 
 /* ---- processor status ---- */
 
@@ -146,6 +152,22 @@ void frame_end(void)
 		world_project();    /* (the port hashes the state and dumps it there) */
 	if (program_frame_done)
 		program_frame_done();
+	if (restart_requested)
+	{
+		if (running_task == &task_records[0])
+		{
+			restart_requested = false;
+			longjmp(restart_env, 1);
+		}
+		/* Bounce back to task_records[0] so restart_env unwinds cleanly */
+		running_task = &task_records[0];
+		host_task_switch(task_records[0].native);
+		if (running_task->restarted)
+		{
+			running_task->restarted = false;
+			longjmp(task1_env, 1);
+		}
+	}
 }
 
 /* ---- the game's two tasks ---- */
@@ -182,7 +204,13 @@ static void set_shared_register(size_t index, uintptr_t value)
 
 static void start_task(void)
 {
-	const uint32_t frame = running_task->frame;
+	uint32_t frame;
+
+	if (setjmp(task1_env) != 0)
+	{
+		/* Re-entered after program_request_restart(): load the fresh frame */
+	}
+	frame = running_task->frame;
 
 	for (size_t index = 0; index < game_context_count; index++)
 	{
@@ -211,8 +239,11 @@ static void switch_task(void)
 	{
 		/* the one that waited, if any, is left where it is: the game started over without it */
 		to = from == &task_records[0] ? &task_records[1] : &task_records[0];
-		to->native = host_task_create(start_task);
 		to->frame = frame;
+		if (!to->native)
+			to->native = host_task_create(start_task);
+		else
+			to->restarted = true;
 		fresh = true;
 	}
 	from->token = 0xff000000u | ++tokens;
@@ -223,6 +254,16 @@ static void switch_task(void)
 		for (size_t index = 0; index < game_context_count; index++)
 			set_shared_register(index, to->context[index]);
 	host_task_switch(to->native);
+	if (restart_requested && running_task == &task_records[0])
+	{
+		restart_requested = false;
+		longjmp(restart_env, 1);
+	}
+	if (running_task->restarted)
+	{
+		running_task->restarted = false;
+		longjmp(task1_env, 1);
+	}
 }
 
 /* ---- calls by address ---- */
@@ -822,6 +863,20 @@ void program_reset(void)
 
 static void run_entry(void)
 {
+	if (setjmp(restart_env) != 0)
+	{
+		restart_requested = false;
+		if (restart_callback)
+			restart_callback();
+		program_reset();
+		running_task = &task_records[0];
+		waiting_task = NULL;
+		task_records[0].token = 0;
+		task_records[1].token = 0;
+		task_records[0].frame = 0;
+		task_records[1].frame = 0;
+		task_records[1].restarted = false;
+	}
 	game_entry();
 	fprintf(stderr, "The program came to its end (frame %llu)\n", (unsigned long long)frames);
 	exit(3);
@@ -845,6 +900,16 @@ void program_run(void)
 void program_stop(void)
 {
 	host_task_switch(main_task);
+}
+
+void program_set_restart_callback(void (*callback)(void))
+{
+	restart_callback = callback;
+}
+
+void program_request_restart(void)
+{
+	restart_requested = true;
 }
 
 void program_irq_line(bool asserted)

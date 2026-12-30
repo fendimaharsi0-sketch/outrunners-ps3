@@ -450,6 +450,9 @@ void sound_chips_attach(void)
 	sync_pcm_banks();
 	sound.fm_samples = sound.pcm_samples = 0;
 	sound.fm_buffer.first = sound.pcm_buffer.first = 0;
+	sound.fm_buffer.count = sound.pcm_buffer.count = 0;
+	sound.frame_counts[0] = sound.frame_counts[1] = 0;
+	sound.mix_frames = 0;
 	s32_board.chips.fm_read = fm_read;
 	s32_board.chips.fm_write = fm_write;
 	s32_board.chips.pcm_read = pcm_read;

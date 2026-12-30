@@ -33,6 +33,7 @@ static void *rsx_host_mem = NULL;
 static u32 fb_offsets[2] = { 0, 0 };
 static volatile int menu_active = 0;
 static int flip_in_flight = 0;
+static u8 video_aspect = 0;
 
 /* RSX CRT shader resources (1 = ready, 0 = uninit, -1 = failed) */
 static int crt_state = 0;
@@ -97,6 +98,7 @@ int tiny3d_Init(u32 vertex_buff_size)
 	vconfig.format = VIDEO_BUFFER_FORMAT_XRGB;
 	vconfig.pitch = (u32)Video_pitch;
 	vconfig.aspect = state.displayMode.aspect;
+	video_aspect = state.displayMode.aspect;
 	if (videoConfigure(VIDEO_PRIMARY, &vconfig, NULL, 0) != 0)
 		return -5;
 
@@ -162,6 +164,11 @@ void tiny3d_Flip(void)
 int tiny3d_MenuActive(void)
 {
 	return menu_active;
+}
+
+int tiny3d_Is16x9(void)
+{
+	return video_aspect == VIDEO_ASPECT_16_9;
 }
 
 static void rsx_fifo_ensure_space(u32 needed_words)

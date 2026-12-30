@@ -180,6 +180,7 @@ static uint16_t ls_sprites[SCREENS][8][WIDTH] __attribute__((aligned(16))); /* 1
 static uint32_t ls_output[SCREENS][8][WIDTH] __attribute__((aligned(16)));  /* 26,624 B: output rows, per chunk (b35: 16-aligned so the vector blit can load quads) */
 static uint16_t fuse_rows[LAYERS][WIDTH] __attribute__((aligned(16)));  /* 6,656 B: the fuse's scratch rows */
 static area visible;                          /* 320 or 416 x 224 */
+static int wide_pad_px;                       /* 48 in centered 416 wide-FOV mode, else 0 */
 
 /* The control block's main-RAM address (main()'s argument): the SPU DMAs the block in from
    it at kick and puts it back with the flags. Set once, before the signal loop. */
@@ -438,15 +439,31 @@ static void clip_area(area *target, const area *bounds)
 		target->bottom = bounds->bottom;
 }
 
+static inline int wide_win_edge(int x, bool is_right)
+{
+	if (!wide_pad_px)
+		return x;
+	if (!is_right && x <= 0)
+		return 0;
+	if (is_right && x >= 319)
+		return 415;
+	return x + wide_pad_px;
+}
+
 /* Window 0-4 (0x60 + 8 each: left, top, right, bottom), with one past its right and bottom edges */
 static void window_of(int number, bool flip, area *window)
 {
 	const uint32_t at = 0x60 + 8 * (uint32_t)number;
-	const int left = video_register(at) & 0x1ff;
+	int left = video_register(at) & 0x1ff;
 	const int top = video_register(at + 2) & 0xff;
-	const int right = (video_register(at + 4) & 0x1ff) + 1;
+	int right = (video_register(at + 4) & 0x1ff) + 1;
 	const int bottom = (video_register(at + 6) & 0xff) + 1;
 
+	if (wide_pad_px)
+	{
+		left = (left <= 0) ? 0 : left + wide_pad_px;
+		right = (right >= 320) ? 416 : right + wide_pad_px;
+	}
 	if (!flip)
 	{
 		window->left = left;
@@ -514,15 +531,21 @@ static void line_window(int number, int line, bool flip, uint32_t table, const a
 
 	if (left == 0xffff || right == 0xffff)
 		*crossing &= ~(1 << number);
-	else if (!flip)
-	{
-		window->left = left & 0x1ff;
-		window->right = (right & 0x1ff) + 1;
-	}
 	else
 	{
-		window->left = visible.right + 1 - ((right & 0x1ff) + 1);
-		window->right = visible.right + 1 - (left & 0x1ff);
+		int l = wide_win_edge(left & 0x1ff, false);
+		int r = wide_win_edge(right & 0x1ff, true) + 1;
+
+		if (!flip)
+		{
+			window->left = l;
+			window->right = r;
+		}
+		else
+		{
+			window->left = visible.right + 1 - r;
+			window->right = visible.right + 1 - l;
+		}
 	}
 	clip_area(window, edges);
 	if (window->left >= window->right)
@@ -717,9 +740,11 @@ static void zoomed_setup_for_layer(int number, zoomed_setup *setup)
 	}
 	if (flip_x)
 	{
-		x_start += (uint32_t)(visible.right - 2 * visible.left) * x_step;
+		x_start += (uint32_t)(visible.right - wide_pad_px - 2 * visible.left) * x_step;
 		x_step = 0u - x_step;
 	}
+	else if (wide_pad_px)
+		x_start -= (uint32_t)wide_pad_px * x_step;
 	setup->x_start = x_start;
 	setup->x_step = x_step;
 	setup->source_y = source_y;
@@ -832,7 +857,7 @@ static void scrolled_row_into(const scrolled_setup *setup, int y, uint16_t *out)
 {
 	const int line = setup->flip_y ? visible.bottom - y : y;
 	int source_y = setup->y_scroll + line;
-	int row_x_start = (setup->flip_x ? visible.right : visible.left) + setup->x_scroll;
+	int row_x_start = setup->flip_x ? (visible.right - wide_pad_px + setup->x_scroll) : (visible.left + setup->x_scroll - wide_pad_px);
 	const int x_step = setup->flip_x ? -1 : 1;
 	int pages[2];
 	int row_line;
@@ -924,7 +949,12 @@ static void text_row_into(const text_setup *setup, int y, uint16_t *out)
 
 		for (int x = visible.left; x <= visible.right; x += 8)
 		{
-			const uint16_t cell = video_word(cy_base | (uint32_t)(x >> 3));
+			if (wide_pad_px && (x < wide_pad_px || x >= 320 + wide_pad_px))
+			{
+				clear_span(out, x, x + 8);
+				continue;
+			}
+			const uint16_t cell = video_word(cy_base | (uint32_t)((x - wide_pad_px) >> 3));
 			const uint32_t character = bank_bits | (cell & 0x1ff);
 			const uint16_t pal = (uint16_t)(((cell >> 9) & 0x7f) << 4);
 			const uint8_t *strip;
@@ -958,7 +988,12 @@ static void text_row_into(const text_setup *setup, int y, uint16_t *out)
 		return;
 	}
 	for (int x = visible.left; x <= visible.right; x++)
-		out[x] = text_pixel(control, 255 - y, 511 - x);
+	{
+		if (wide_pad_px && (x < wide_pad_px || x >= 320 + wide_pad_px))
+			out[x] = 0;
+		else
+			out[x] = text_pixel(control, 255 - y, 511 - (x - wide_pad_px));
+	}
 }
 
 typedef struct bitmap_row
@@ -1605,7 +1640,7 @@ static int gather_and_fetch_row(int y, int drawn, int buf)
 			const scrolled_setup *s = &spu_scroll[layer - 2];
 			const int ln = s->flip_y ? visible.bottom - y : y;
 			int source_y = s->y_scroll + ln;
-			int x_start = (s->flip_x ? visible.right : visible.left) + s->x_scroll;
+			int x_start = s->flip_x ? (visible.right - wide_pad_px + s->x_scroll) : (visible.left + s->x_scroll - wide_pad_px);
 			const int x_step = s->flip_x ? -1 : 1;
 			int pages[2];
 			int line;
@@ -2281,8 +2316,10 @@ static int spu_video_render_band(void)
 	trace_stage(5, 0);
 
 	{
-		const int width = bit(video_register(0x00), 15) ? 416 : 320;
+		const bool hw_wide = bit(video_register(0x00), 15);
+		const int width = (desc.wide_mode || hw_wide) ? 416 : 320;
 
+		wide_pad_px = (desc.wide_mode && !hw_wide) ? 48 : 0;
 		visible.left = 0;
 		visible.right = width - 1;
 		visible.top = 0;

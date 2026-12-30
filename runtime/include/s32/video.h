@@ -47,6 +47,10 @@ typedef struct
 /* Hooks the video to s32_board, drawing with 'graphics' (kept by the caller) */
 void s32_video_init_graphics(const s32_graphics *graphics);
 
+/* Enable/disable centered 416x224 true widescreen FOV (48 extra px left & right) */
+void s32_video_set_wide_fov(bool on);
+bool s32_video_wide_fov(void);
+
 /* The same from the chips' images, for the tools that read the ROM set (the reference, the scaffold): the
    tile ROM (16x16 tiles, 128 bytes each) and the sprite ROMs (32-bit words, big endian), as game/data.h
    holds them; the video takes the tiles' pens out of the image and reads the sprites' words in it */

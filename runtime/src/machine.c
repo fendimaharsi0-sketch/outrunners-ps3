@@ -853,10 +853,12 @@ void s32_init(const uint8_t *program)
 	void (*sound_reset_changed)(bool) = s32_board.sound_reset_changed;
 	const s32_sound_chips chips = s32_board.chips;
 	const uint8_t *sound_rom = s32_board.sound_rom;
+	const uint8_t *sound_byte_rom = s32_board.sound_byte_rom;
 	const uint8_t *(*sound_at)(uint32_t) = s32_board.sound_at;
 	const uint8_t *(*sound_byte_at)(uint32_t) = s32_board.sound_byte_at;
 	const uint8_t *pcm_rom = s32_board.pcm_rom;
 	uint8_t (*pcm_at)(uint32_t) = s32_board.pcm_at;
+	uint64_t (*now_us)(void) = s32_board.now_us;
 	const bool frame_timing = s32_board.frame_timing;
 	const uint8_t *(*program_at)(uint32_t) = s32_board.program_at;
 	/* the work RAM: the world a program keeps its state in (the decompiled game's), or the board's own */
@@ -876,10 +878,12 @@ void s32_init(const uint8_t *program)
 	s32_board.sound_reset_changed = sound_reset_changed;
 	s32_board.chips = chips;
 	s32_board.sound_rom = sound_rom;
+	s32_board.sound_byte_rom = sound_byte_rom;
 	s32_board.sound_at = sound_at;
 	s32_board.sound_byte_at = sound_byte_at;
 	s32_board.pcm_rom = pcm_rom;
 	s32_board.pcm_at = pcm_at;
+	s32_board.now_us = now_us;
 	s32_board.frame_timing = frame_timing;
 	s32_board.program = program;
 	s32_board.program_at = program_at;

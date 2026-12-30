@@ -73,7 +73,7 @@ typedef struct spu_video_desc
 	uint8_t sprite_control_latched_2;   /* s32_board.sprite_control_latched[2] */
 	uint8_t display_enabled[SPU_VIDEO_SCREENS];  /* s32_display_enabled(screen) */
 	uint8_t shown_sprites;      /* video.shown_sprites: which sprite buffer to DMA from */
-	uint8_t _pad;
+	uint8_t wide_mode;          /* 1 = centered 416x224 wide-FOV (48 px extra left & right) */
 	/* main-RAM addresses (all below 4 GB; the DMA list holds only low 32 bits) */
 	uint64_t tile_pens_ea;      /* the repacked tile pens (8 MB contiguous) */
 	uint64_t vram_ea;           /* s32_board.video_ram */

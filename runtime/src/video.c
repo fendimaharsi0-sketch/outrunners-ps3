@@ -238,15 +238,46 @@ static uint16_t text_pixel(uint16_t control, int y, int x)
 
 /* ---- clip windows ---- */
 
+static int wide_pad_px;
+static bool wide_fov_enabled;
+
+void s32_video_set_wide_fov(bool on)
+{
+	wide_fov_enabled = on;
+	wide_pad_px = (on && !bit(video_register(0x00), 15)) ? 48 : 0;
+	video.visible.right = (on || bit(video_register(0x00), 15)) ? 415 : 319;
+}
+
+bool s32_video_wide_fov(void)
+{
+	return wide_fov_enabled;
+}
+
+static inline int wide_win_edge(int x, bool is_right)
+{
+	if (!wide_pad_px)
+		return x;
+	if (!is_right && x <= 0)
+		return 0;
+	if (is_right && x >= 319)
+		return 415;
+	return x + wide_pad_px;
+}
+
 /* Window 0-4 (0x60 + 8 each: left, top, right, bottom), with one past its right and bottom edges */
 static void window_of(int number, bool flip, area *window)
 {
 	const uint32_t at = 0x60 + 8 * (uint32_t)number;
-	const int left = video_register(at) & 0x1ff;
+	int left = video_register(at) & 0x1ff;
 	const int top = video_register(at + 2) & 0xff;
-	const int right = (video_register(at + 4) & 0x1ff) + 1;
+	int right = (video_register(at + 4) & 0x1ff) + 1;
 	const int bottom = (video_register(at + 6) & 0xff) + 1;
 
+	if (wide_pad_px)
+	{
+		left = (left <= 0) ? 0 : left + wide_pad_px;
+		right = (right >= 320) ? 416 : right + wide_pad_px;
+	}
 	if (!flip)
 	{
 		window->left = left;
@@ -314,15 +345,21 @@ static void line_window(int number, int line, bool flip, uint32_t table, const a
 
 	if (left == 0xffff || right == 0xffff)
 		*crossing &= ~(1 << number);
-	else if (!flip)
-	{
-		window->left = left & 0x1ff;
-		window->right = (right & 0x1ff) + 1;
-	}
 	else
 	{
-		window->left = video.visible.right + 1 - ((right & 0x1ff) + 1);
-		window->right = video.visible.right + 1 - (left & 0x1ff);
+		int l = wide_win_edge(left & 0x1ff, false);
+		int r = wide_win_edge(right & 0x1ff, true) + 1;
+
+		if (!flip)
+		{
+			window->left = l;
+			window->right = r;
+		}
+		else
+		{
+			window->left = video.visible.right + 1 - r;
+			window->right = video.visible.right + 1 - l;
+		}
 	}
 	clip_area(window, edges);
 	if (window->left >= window->right)
@@ -510,9 +547,11 @@ static void draw_zoomed(int number)
 	}
 	if (flip_x)
 	{
-		x_start += (uint32_t)(video.visible.right - 2 * video.visible.left) * x_step;
+		x_start += (uint32_t)(video.visible.right - wide_pad_px - 2 * video.visible.left) * x_step;
 		x_step = 0u - x_step;
 	}
+	else if (wide_pad_px)
+		x_start -= (uint32_t)wide_pad_px * x_step;
 
 	for (int y = video.visible.top; y <= video.visible.bottom; y++, source_y += y_step)
 	{
@@ -566,7 +605,7 @@ static void draw_scrolled(int number)
 		int source_y = y_scroll + line;
 		scrolled_row row;
 
-		row.x_start = (flip_x ? video.visible.right : video.visible.left) + x_scroll;
+		row.x_start = flip_x ? (video.visible.right - wide_pad_px + x_scroll) : (video.visible.left + x_scroll - wide_pad_px);
 		row.x_step = flip_x ? -1 : 1;
 		if (row_scroll)
 			row.x_start += video_word(table + (uint32_t)line) & 0x3ff;
@@ -589,7 +628,15 @@ static void draw_text(void)
 
 	for (int y = video.visible.top; y <= video.visible.bottom; y++)
 		for (int x = video.visible.left; x <= video.visible.right; x++)
-			video.layers[LAYER_TEXT].pixels[y][x] = flip ? text_pixel(control, 255 - y, 511 - x) : text_pixel(control, y, x);
+		{
+			if (wide_pad_px && (x < wide_pad_px || x >= 320 + wide_pad_px))
+				video.layers[LAYER_TEXT].pixels[y][x] = 0;
+			else
+			{
+				const int sx = x - wide_pad_px;
+				video.layers[LAYER_TEXT].pixels[y][x] = flip ? text_pixel(control, 255 - y, 511 - sx) : text_pixel(control, y, sx);
+			}
+		}
 }
 
 typedef struct bitmap_row
@@ -934,7 +981,7 @@ static void draw_sprite_row(const sprite_drawing *sprite, bool from_ram, uint32_
 /* A sprite entry (8 words): flags, source height and width, screen height (and bank bits), screen
    width, y, x, the graphics' offset in the bank, and the color. Hands back how many more entries it
    takes: an indirect table kept in the list takes two. */
-static int draw_sprite(uint32_t entry, int x_offset, int y_offset, const area *inside, const area *outside)
+static int draw_sprite(uint32_t entry, int x_offset, int y_offset, int sprite_pad, const area *inside, const area *outside)
 {
 	static const uint16_t transparent_bits[4][4] = {
 		{ 0x7fff, 0x3fff, 0x1fff, 0x0fff },
@@ -1013,7 +1060,7 @@ static int draw_sprite(uint32_t entry, int x_offset, int y_offset, const area *i
 	y_zoom = (source_height << 16) / height;
 
 	/* place it: the list's offset, then its alignment (0 or 3 centered, 1 by the far edge, 2 by the near) */
-	x = sign_extend(sprite_word(entry + 5), 12) + (bit(flags, 4) ? x_offset : 0);
+	x = sign_extend(sprite_word(entry + 5), 12) + (bit(flags, 4) ? x_offset : 0) + sprite_pad;
 	y = sign_extend(sprite_word(entry + 4), 12) + (bit(flags, 5) ? y_offset : 0);
 	switch (flags & 3)
 	{
@@ -1121,7 +1168,9 @@ static int draw_sprite(uint32_t entry, int x_offset, int y_offset, const area *i
    bit 13, set the offset sprites can add), or end. */
 static void draw_sprite_list(void)
 {
-	const area screen = { 0, bit(s32_board.sprite_control_latched[6], 0) ? 415 : 319, 0, HEIGHT - 1 };
+	const bool hw_wide = bit(s32_board.sprite_control_latched[6], 0);
+	const int spad = (wide_fov_enabled && !hw_wide) ? 48 : 0;
+	const area screen = { 0, (wide_fov_enabled || hw_wide) ? 415 : 319, 0, HEIGHT - 1 };
 	area inside = screen;
 	area outside = { 0, -1, 0, -1 };
 	int x_offset = 0;
@@ -1136,21 +1185,26 @@ static void draw_sprite_list(void)
 		switch (command >> 14)
 		{
 			case 0:
-				number += 1 + draw_sprite(entry, x_offset, y_offset, &inside, &outside);
+				number += 1 + draw_sprite(entry, x_offset, y_offset, spad, &inside, &outside);
 				break;
 			case 1:
 				if (bit(command, 12))
 				{
 					inside.left = sign_extend(sprite_word(entry + 2), 12);
 					inside.right = sign_extend(sprite_word(entry + 3), 12);
+					if (spad)
+					{
+						inside.left = (inside.left <= 0) ? 0 : inside.left + spad;
+						inside.right = (inside.right >= 319) ? 415 : inside.right + spad;
+					}
 					inside.top = sign_extend(command, 12);
 					inside.bottom = sign_extend(sprite_word(entry + 1), 12);
 					clip_area(&inside, &screen);
 				}
 				if (bit(command, 13))
 				{
-					outside.left = sign_extend(sprite_word(entry + 6), 12);
-					outside.right = sign_extend(sprite_word(entry + 7), 12);
+					outside.left = sign_extend(sprite_word(entry + 6), 12) + spad;
+					outside.right = sign_extend(sprite_word(entry + 7), 12) + spad;
 					outside.top = sign_extend(sprite_word(entry + 4), 12);
 					outside.bottom = sign_extend(sprite_word(entry + 5), 12);
 				}
@@ -1459,7 +1513,8 @@ static void mix(int screen, int drawn)
 
 void s32_video_draw_frame(void)
 {
-	const int width = bit(video_register(0x00), 15) ? 416 : 320;
+	const int width = (wide_fov_enabled || bit(video_register(0x00), 15)) ? 416 : 320;
+	wide_pad_px = (wide_fov_enabled && !bit(video_register(0x00), 15)) ? 48 : 0;
 
 	video.visible.left = 0;
 	video.visible.right = width - 1;
@@ -1656,9 +1711,11 @@ static void zoomed_setup_for_layer(int number, zoomed_setup *setup)
 	}
 	if (flip_x)
 	{
-		x_start += (uint32_t)(video.visible.right - 2 * video.visible.left) * x_step;
+		x_start += (uint32_t)(video.visible.right - wide_pad_px - 2 * video.visible.left) * x_step;
 		x_step = 0u - x_step;
 	}
+	else if (wide_pad_px)
+		x_start -= (uint32_t)wide_pad_px * x_step;
 	setup->x_start = x_start;
 	setup->x_step = x_step;
 	setup->source_y = source_y;
@@ -1719,7 +1776,7 @@ static void scrolled_row_into(const scrolled_setup *setup, int y, uint16_t *out)
 	scrolled_row row;
 	uint16_t scratch[16];
 
-	row.x_start = (setup->flip_x ? video.visible.right : video.visible.left) + setup->x_scroll;
+	row.x_start = setup->flip_x ? (video.visible.right - wide_pad_px + setup->x_scroll) : (video.visible.left + setup->x_scroll - wide_pad_px);
 	row.x_step = setup->flip_x ? -1 : 1;
 	if (setup->row_scroll)
 		row.x_start += video_word(setup->table + (uint32_t)line) & 0x3ff;
@@ -1742,7 +1799,15 @@ typedef struct text_setup
 static void text_row_into(const text_setup *setup, int y, uint16_t *out)
 {
 	for (int x = video.visible.left; x <= video.visible.right; x++)
-		out[x] = setup->flip ? text_pixel(setup->control, 255 - y, 511 - x) : text_pixel(setup->control, y, x);
+	{
+		if (wide_pad_px && (x < wide_pad_px || x >= 320 + wide_pad_px))
+			out[x] = 0;
+		else
+		{
+			const int sx = x - wide_pad_px;
+			out[x] = setup->flip ? text_pixel(setup->control, 255 - y, 511 - sx) : text_pixel(setup->control, y, sx);
+		}
+	}
 }
 
 /* The bitmap layer: draw_bitmap's frame setup, kept so one row can be drawn on its own. */
@@ -1851,7 +1916,8 @@ static int fused_layers_setup(zoomed_setup *zoom, scrolled_setup *scroll, text_s
 
 void s32_video_draw_frame_fused(void)
 {
-	const int width = bit(video_register(0x00), 15) ? 416 : 320;
+	const int width = (wide_fov_enabled || bit(video_register(0x00), 15)) ? 416 : 320;
+	wide_pad_px = (wide_fov_enabled && !bit(video_register(0x00), 15)) ? 48 : 0;
 	zoomed_setup zoom[2];
 	scrolled_setup scroll[2];
 	text_setup text = { 0, false };

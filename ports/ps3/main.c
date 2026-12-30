@@ -31,7 +31,7 @@
  *      R1 / L1                shift up / down
  *      Start                  start            Select   coin
  *      L3 (player 1)          service          R3 (player 1)  test (operator menu)
- *      Start + Select         quit to XMB (either player, b36)
+ *      Start + Select         open / close Quick Menu (either player)
  *      Triangle               display mode: screen 1 / screen 2 / dual (b18, both players since b36)
  *      Circle (player 1)      filter: off / bilinear / crt-flat / crt-curve / scanline
  */
@@ -42,6 +42,7 @@
 #include "game/assets.h"
 #include "spu_render.h"
 #include "rom_provision.h"
+#include "quick_menu_font.h"
 
 #include <tiny3d.h>
 #include <io/pad.h>
@@ -126,6 +127,14 @@ static int display_clear_pending;
    4 = scanline (RSX shader POST=3) */
 static int filter_mode;
 
+/* Quick Menu state (Start + Select opens/closes, pauses game cleanly) */
+static bool menu_open_requested;
+static int menu_cursor;
+static int test_pulse_frames;
+static int restart_pending;
+static void (*real_time_passes)(uint64_t until);
+static void time_passes_timed(uint64_t until);
+
 static int filter_to_crt_mode(int mode)
 {
 	switch (mode)
@@ -200,7 +209,9 @@ void ps3_heartbeat(const char *msg)
 	}
 	fprintf(hb_file, "%llu %s\n", (unsigned long long)now_us(), msg);
 	if (hb_calls < 80 || strstr(msg, "error") || strstr(msg, "timeout") || strstr(msg, "FAIL")
-		|| strstr(msg, "mode") || strstr(msg, "xmb") || strstr(msg, "filter") || strstr(msg, "program_run"))
+		|| strstr(msg, "mode") || strstr(msg, "xmb") || strstr(msg, "filter")
+		|| strstr(msg, "menu") || strstr(msg, "wide") || strstr(msg, "restart")
+		|| strstr(msg, "program_run"))
 		fflush(hb_file);
 	hb_calls++;
 }
@@ -521,6 +532,312 @@ static uint64_t present_frame(int shown_count)
 	return blit_frame(shown_count);
 }
 
+static void qm_fill_rect(u32 *fb, int fb_w, int fb_h, int pitch32,
+	int x, int y, int w, int h, u32 color, int blend)
+{
+	int x0 = x < 0 ? 0 : x;
+	int y0 = y < 0 ? 0 : y;
+	int x1 = x + w > fb_w ? fb_w : x + w;
+	int y1 = y + h > fb_h ? fb_h : y + h;
+	u32 a = (color >> 24) & 0xffu;
+	u32 inv = 255u - a;
+	u32 sr = ((color >> 16) & 0xffu) * a;
+	u32 sg = ((color >> 8) & 0xffu) * a;
+	u32 sb = (color & 0xffu) * a;
+
+	for (int py = y0; py < y1; py++)
+	{
+		u32 *row = fb + py * pitch32;
+		if (!blend || a == 255u)
+		{
+			u32 rgb = color & 0x00ffffffu;
+			for (int px = x0; px < x1; px++)
+				row[px] = rgb;
+		}
+		else
+		{
+			for (int px = x0; px < x1; px++)
+			{
+				u32 d = row[px];
+				u32 r = (sr + ((d >> 16) & 0xffu) * inv) >> 8;
+				u32 g = (sg + ((d >> 8) & 0xffu) * inv) >> 8;
+				u32 b = (sb + (d & 0xffu) * inv) >> 8;
+				row[px] = (r << 16) | (g << 8) | b;
+			}
+		}
+	}
+}
+
+static void qm_draw_text(u32 *fb, int fb_w, int fb_h, int pitch32,
+	int x, int y, int sc, const char *text, u32 color)
+{
+	u32 rgb = color & 0x00ffffffu;
+	int cx = x;
+
+	while (*text)
+	{
+		unsigned char c = (unsigned char)*text++;
+		if (c < 0x20 || c > 0x7e)
+			c = '?';
+		const uint8_t *glyph = g_qm_font8x8[c - 0x20];
+		for (int row = 0; row < 8; row++)
+		{
+			uint8_t bits = glyph[row];
+			if (!bits)
+				continue;
+			for (int col = 0; col < 8; col++)
+			{
+				if (bits & (0x80u >> col))
+					qm_fill_rect(fb, fb_w, fb_h, pitch32, cx + col * sc, y + row * sc, sc, sc, 0xff000000u | rgb, 0);
+			}
+		}
+		cx += 8 * sc;
+	}
+}
+
+static const char *qm_filter_short(int mode)
+{
+	switch (mode)
+	{
+		case 1: return "BILINEAR";
+		case 2: return "CRT-FLAT";
+		case 3: return "CRT-CURVE";
+		case 4: return "SCANLINE";
+		default: return "OFF";
+	}
+}
+
+static void qm_step_display_mode(int dir)
+{
+	int mode = spu_render_display_mode();
+	mode = (mode + dir + 3) % 3;
+	spu_render_set_display_mode(mode);
+	display_clear_pending = 1;
+	ps3_heartbeat(mode == 0 ? "display mode dual" :
+		mode == 1 ? "display mode 1" : "display mode 2");
+}
+
+static void qm_step_filter(int dir)
+{
+	if (is_sdtv_output())
+	{
+		filter_mode = 0;
+		spu_render_set_filter(false);
+		spu_render_set_rsx_present(false);
+		ps3_heartbeat("filter locked nearest (SDTV)");
+		return;
+	}
+	filter_mode = (filter_mode + dir + 5) % 5;
+	spu_render_set_filter(filter_mode == 1);
+	spu_render_set_rsx_present(filter_mode >= 2);
+	display_clear_pending = 1;
+	ps3_heartbeat(filter_mode_name(filter_mode));
+}
+
+static void qm_toggle_widescreen(void)
+{
+	if (is_sdtv_output() || spu_render_display_mode() == 0)
+		return;
+	bool on = !spu_render_widescreen();
+	spu_render_set_widescreen(on);
+	display_clear_pending = 1;
+	ps3_heartbeat(on ? "widescreen single on" : "widescreen single off");
+}
+
+static void qm_draw(int shown_count)
+{
+	int res_w = (int)Video_Resolution.width;
+	int res_h = (int)Video_Resolution.height;
+	int pitch32 = Video_pitch / 4;
+	u32 *fb = Video_buffer[Video_currentBuffer];
+	int sc = (res_h >= 1000) ? 3 : (res_w >= 600) ? 2 : 1;
+	int bw = 296 * sc;
+	int bh = 166 * sc;
+	int bx = (res_w - bw) / 2;
+	int by = (res_h - bh) / 2;
+	bool sdtv = is_sdtv_output();
+	int dmode = spu_render_display_mode();
+	char line[64];
+
+	if (res_w <= 0 || res_h <= 0 || !fb)
+		return;
+	memset(fb, 0, (size_t)Video_pitch * (size_t)res_h);
+	(void)blit_frame(shown_count);
+	/* Panel border + dark slate body + header bar */
+	qm_fill_rect(fb, res_w, res_h, pitch32, bx - 2 * sc, by - 2 * sc, bw + 4 * sc, bh + 4 * sc, 0xffe8b64cu, 0);
+	qm_fill_rect(fb, res_w, res_h, pitch32, bx, by, bw, bh, 0xdc101420u, 1);
+	qm_fill_rect(fb, res_w, res_h, pitch32, bx, by, bw, 20 * sc, 0xff192a48u, 0);
+	qm_draw_text(fb, res_w, res_h, pitch32, bx + 108 * sc, by + 6 * sc, sc, "QUICK MENU", 0xffe8b64cu);
+
+	for (int i = 0; i < 7; i++)
+	{
+		int iy = by + (28 + i * 16) * sc;
+		bool sel = (menu_cursor == i);
+		u32 col = sel ? 0xffffffffu : 0xffb8c4d8u;
+
+		if (sel)
+			qm_fill_rect(fb, res_w, res_h, pitch32, bx + 8 * sc, iy - 2 * sc, bw - 16 * sc, 12 * sc, 0xff28558au, 0);
+		switch (i)
+		{
+			case 0:
+				snprintf(line, sizeof(line), "%c 1. RESUME", sel ? '>' : ' ');
+				break;
+			case 1:
+				snprintf(line, sizeof(line), "%c 2. DISPLAY MODE    <%-9s>", sel ? '>' : ' ',
+					dmode == 0 ? "DUAL" : (dmode == 1 ? "SCREEN 1" : "SCREEN 2"));
+				break;
+			case 2:
+				snprintf(line, sizeof(line), "%c 3. VIDEO FILTER    <%-9s>", sel ? '>' : ' ',
+					sdtv ? "SDTV LOCK" : qm_filter_short(filter_mode));
+				if (sdtv && !sel) col = 0xff7d8596u;
+				break;
+			case 3:
+			{
+				bool active = !sdtv && dmode != 0 && spu_render_widescreen();
+				snprintf(line, sizeof(line), "%c 4. WIDESCREEN MODE <%-9s>", sel ? '>' : ' ',
+					active ? "ON" : "OFF");
+				if ((sdtv || dmode == 0) && !sel) col = 0xff7d8596u;
+				break;
+			}
+			case 4:
+				snprintf(line, sizeof(line), "%c 5. SERVICE MENU    >", sel ? '>' : ' ');
+				break;
+			case 5:
+				snprintf(line, sizeof(line), "%c 6. RESTART GAME", sel ? '>' : ' ');
+				break;
+			default:
+				snprintf(line, sizeof(line), "%c 7. QUIT GAME", sel ? '>' : ' ');
+				break;
+		}
+		qm_draw_text(fb, res_w, res_h, pitch32, bx + 12 * sc, iy, sc, line, col);
+	}
+	qm_fill_rect(fb, res_w, res_h, pitch32, bx + 10 * sc, by + bh - 20 * sc, bw - 20 * sc, sc, 0xff32415eu, 0);
+	qm_draw_text(fb, res_w, res_h, pitch32, bx + 20 * sc, by + bh - 14 * sc, sc,
+		"U/D:NAV  L/R:CHG  X:OK  O:BACK", 0xff8ea2bcu);
+}
+
+/* Returns: 0 = resume, 1 = restart, 2 = quit */
+static int quick_menu_run(int shown_count)
+{
+	padData p[PLAYERS];
+	bool prev_combo = true;
+	bool prev_up = true, prev_dn = true, prev_lt = true, prev_rt = true;
+	bool prev_x = true, prev_o = true;
+	int action = 0;
+
+	/* Silence audio immediately while paused */
+	audio_rd = audio_wr;
+	menu_cursor = 0;
+	ps3_heartbeat("quick menu opened");
+
+	for (;;)
+	{
+		bool combo = false, up = false, dn = false, lt = false, rt = false;
+		bool x_btn = false, o_btn = false;
+
+		sysUtilCheckCallback();
+		for (int player = 0; player < PLAYERS; player++)
+		{
+			if (ioPadGetData((u32)player, &p[player]) != 0)
+				continue;
+			if (p[player].BTN_START && p[player].BTN_SELECT)
+				combo = true;
+			if (player == 0)
+			{
+				up = p[0].BTN_UP != 0;
+				dn = p[0].BTN_DOWN != 0;
+				lt = p[0].BTN_LEFT != 0;
+				rt = p[0].BTN_RIGHT != 0;
+				x_btn = p[0].BTN_CROSS != 0;
+				o_btn = p[0].BTN_CIRCLE != 0;
+			}
+		}
+
+		if ((combo && !prev_combo) || (o_btn && !prev_o))
+		{
+			action = 0;
+			break;
+		}
+		if (up && !prev_up)
+			menu_cursor = (menu_cursor + 6) % 7;
+		if (dn && !prev_dn)
+			menu_cursor = (menu_cursor + 1) % 7;
+		if (lt && !prev_lt)
+		{
+			if (menu_cursor == 1) qm_step_display_mode(-1);
+			else if (menu_cursor == 2) qm_step_filter(-1);
+			else if (menu_cursor == 3) qm_toggle_widescreen();
+		}
+		if (rt && !prev_rt)
+		{
+			if (menu_cursor == 1) qm_step_display_mode(1);
+			else if (menu_cursor == 2) qm_step_filter(1);
+			else if (menu_cursor == 3) qm_toggle_widescreen();
+		}
+		if (x_btn && !prev_x)
+		{
+			if (menu_cursor == 0) { action = 0; break; }
+			else if (menu_cursor == 1) qm_step_display_mode(1);
+			else if (menu_cursor == 2) qm_step_filter(1);
+			else if (menu_cursor == 3) qm_toggle_widescreen();
+			else if (menu_cursor == 4)
+			{
+				test_pulse_frames = 6;
+				ps3_heartbeat("service menu requested");
+				action = 0;
+				break;
+			}
+			else if (menu_cursor == 5) { action = 1; break; }
+			else if (menu_cursor == 6) { action = 2; break; }
+		}
+		prev_combo = combo;
+		prev_up = up;
+		prev_dn = dn;
+		prev_lt = lt;
+		prev_rt = rt;
+		prev_x = x_btn;
+		prev_o = o_btn;
+
+		qm_draw(shown_count);
+		flip_timed();
+		sysUsleep(16000);
+	}
+
+	audio_win_frames = audio_win_blocks = 0;
+	audio_last_w = audio_wr;
+	display_clear_pending = 1;
+	frame_shown_gap = 1;
+	next_frame = 0;
+	ps3_heartbeat("quick menu closed");
+	return action;
+}
+
+static void on_game_restart(void)
+{
+	save_eeprom();
+	save_backup_ram();
+	s32_init(NULL);
+	sound_chips_attach();
+	sound_cpu_attach();
+	real_time_passes = s32_board.time_passes;
+	if (real_time_passes)
+		s32_board.time_passes = time_passes_timed;
+	load_eeprom();
+	load_backup_ram();
+	audio_rd = audio_wr;
+	audio_pos = 0.0;
+	audio_speed_target = audio_speed_now = 1.0;
+	audio_win_frames = audio_win_blocks = 0;
+	audio_last_w = audio_wr;
+	test_pulse_frames = 0;
+	menu_open_requested = false;
+	restart_pending = 0;
+	display_clear_pending = 1;
+	frame_shown_gap = 1;
+	next_frame = 0;
+	ps3_heartbeat("game restarted from quick menu");
+}
+
 static void on_frame_shown(void)
 {
 	static int shown_count;
@@ -615,6 +932,26 @@ static void on_frame_shown(void)
 
 		present = spu_render_frame_ready(shown_count);
 		slice_wait_us += now_us() - t_ready;
+	}
+	if (menu_open_requested)
+	{
+		int action;
+
+		menu_open_requested = false;
+		if (present == SPU_PRESENT_PPU)
+			s32_video_draw_frame();
+		action = quick_menu_run(shown_count);
+		if (action == 2)
+		{
+			program_stop();
+			return;
+		}
+		if (action == 1)
+		{
+			restart_pending = 1;
+			program_request_restart();
+			return;
+		}
 	}
 	/* b26: clear both display buffers on a mode change (or an XMB close).
 	   The blit writes only the game area, centred — dual is 1920 wide,
@@ -822,12 +1159,23 @@ static void on_controls_update(void)
 		tri_prev = pad->BTN_TRIANGLE != 0;
 	}
 
-	/* Start + Select together quits (there is no keyboard Escape here);
-	   either player (b36) — P2's Start+Select is not a game input. */
-	if ((start[0] && coin[0]) || (start[1] && coin[1]))
+	/* Start + Select together opens the Quick Menu (either player) */
 	{
-		program_stop();    /* back to main, which saves: the game runs on a task's stack */
-		return;
+		static bool prev_qm_combo;
+		bool qm_combo = (start[0] && coin[0]) || (start[1] && coin[1]);
+
+		if (qm_combo)
+		{
+			if (!prev_qm_combo)
+				menu_open_requested = true;
+			start[0] = coin[0] = start[1] = coin[1] = false;
+		}
+		prev_qm_combo = qm_combo;
+	}
+	if (test_pulse_frames > 0)
+	{
+		test = true;
+		test_pulse_frames--;
 	}
 
 	/* each player's 315-5296 (chip 0 player 1, chip 1 player 2); its ports are active low: a cleared bit
@@ -1137,6 +1485,8 @@ static void on_frame_done(void)
 	}
 	if (hb_file && (program_frames() % 600 == 0))
 		fflush(hb_file);
+	if (restart_pending)
+		return;
 	if (done_count < 5)
 		hb_num("frame_done wait ok", done_count);
 	done_count++;
@@ -1363,6 +1713,7 @@ int main(void)
 	load_backup_ram();
 	program_reset();
 	ps3_heartbeat("program_reset ok");
+	program_set_restart_callback(on_game_restart);
 	program_frame_done = on_frame_done;
 	next_frame = now_us();
 

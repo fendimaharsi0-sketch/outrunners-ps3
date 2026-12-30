@@ -155,9 +155,33 @@ void spu_render_set_rsx_present(bool on)
 	rsx_present_active = on;
 }
 
+extern videoResolution Video_Resolution;
+extern int tiny3d_Is16x9(void);
+static bool widescreen_single;
+
+static void sync_wide_fov(void)
+{
+	bool active = widescreen_single && display_mode != 0 &&
+		Video_Resolution.height > 576;
+
+	s32_video_set_wide_fov(active);
+}
+
+void spu_render_set_widescreen(bool on)
+{
+	widescreen_single = on;
+	sync_wide_fov();
+}
+
+bool spu_render_widescreen(void)
+{
+	return widescreen_single;
+}
+
 void spu_render_set_display_mode(int mode)
 {
 	display_mode = mode < 0 ? 0 : (mode > 2 ? 2 : mode);
+	sync_wide_fov();
 }
 
 int spu_render_display_mode(void)
@@ -264,6 +288,16 @@ void spu_render_fit_geom(int *x0, int *y0, int *dw, int *dh)
 		*y0 = 0;
 		*dw = 0;
 		*dh = 0;
+		return;
+	}
+	/* In true 416x224 wide mode on a 16:9 PS3 HDTV (1.857:1 vs 1.778:1, ~4% diff),
+	   stretch slightly to fill the screen edge-to-edge with no black bars. */
+	if (widescreen_single && display_mode != 0 && res_h > 576 && tiny3d_Is16x9())
+	{
+		*x0 = 0;
+		*y0 = 0;
+		*dw = res_w;
+		*dh = res_h;
 		return;
 	}
 	if (total * res_h <= res_w * SPU_VIDEO_HEIGHT)
@@ -944,7 +978,10 @@ bool spu_render_frame_launch(int frame_no)
 	   computed above, before the snapshot) */
 	for (int i = 0; i < nspu; i++)
 	{
-		ctl[i]->desc.width = (uint32_t)width;
+		bool wide_active = s32_video_wide_fov();
+
+		ctl[i]->desc.width = wide_active ? 416u : (uint32_t)width;
+		ctl[i]->desc.wide_mode = wide_active ? 1u : 0u;
 		ctl[i]->desc.y0 = (uint32_t)band_y0(i);
 		ctl[i]->desc.y1 = (uint32_t)band_y1(i);
 		ctl[i]->desc.tile_count = repack.graphics.tile_count;
